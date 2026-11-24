@@ -23,6 +23,7 @@ Imports:
     ggpubr,
     ggbeeswarm,
     ggsignif,
+    limma,
     purrr,
     clusterProfiler,
     matrixStats,

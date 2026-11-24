@@ -5,25 +5,35 @@
 #' @param df A dataframe containing 'log2fc' and 'nlog10p' columns
 #' @param fc_cutoff Fold change cutoff (default 0)
 #' @param p_cutoff P-value cutoff (default 0.05)
+#' @param top_n Maximum number of points to label on each side, ranked by
+#'   smallest p-value among points that pass the cutoffs. Set to 0 (the default)
+#'   to omit point labels.
+#'   When `pvalue` is unavailable, ranking uses `nlog10p`.
+#' @param label_col Name of the column to use for point labels. Defaults to
+#'   `Gene` if present, or row names otherwise.
 #' @return A ggplot2 object containing the volcano plot
 #' @export
 #' @examples
-#' # df <- data.frame(log2fc=rnorm(100), nlog10p=runif(100, 0, 5), pvalue=runif(100))
-#' # plot <- makeVolcano(df, fc_cutoff=1, p_cutoff=0.05)
-makeVolcano <- function(df, fc_cutoff = 0, p_cutoff = 0.05) {
-  # require(ggplot2) # REMOVED: library calls should be in DESCRIPTION/NAMESPACE
-  # require(ggprism) # REMOVED: library calls should be in DESCRIPTION/NAMESPACE
+#' df <- data.frame(Gene = paste0("Gene", 1:20),
+#'                  log2fc = rep(c(-2, 2), each = 10),
+#'                  pvalue = seq(0.001, 0.02, length.out = 20))
+#' df$nlog10p <- -log10(df$pvalue)
+#' makeVolcano(df, fc_cutoff = 1, top_n = 5)
+makeVolcano <- function(df, fc_cutoff = 0, p_cutoff = 0.05, top_n = 0,
+                        label_col = NULL) {
   if (!("log2fc" %in% names(df))) {
     stop("Must have a columns named log2fc")
   }
   if (!("nlog10p" %in% names(df))) {
     stop("Must have a column named nlog10p")
   }
-
+  if (!is.numeric(top_n) || length(top_n) != 1L || !is.finite(top_n) ||
+      top_n < 0 || top_n != floor(top_n)) {
+    stop("top_n must be a non-negative whole number")
+  }
 
   df <- df %>% 
     mutate(
-      pvalue = ifelse(is.na(pvalue), 1, pvalue),
       log2fc = ifelse(is.na(log2fc), 0, log2fc)
     )
   ymax <- ceiling(max(df$nlog10p, na.rm = TRUE) * 1.3)
@@ -37,40 +47,71 @@ makeVolcano <- function(df, fc_cutoff = 0, p_cutoff = 0.05) {
       TRUE ~ "Not Significant"
     ))
   volcanoPlot <- ggplot() +
-    geom_point(data = df %>% filter(status != "Significant"),
+    ggplot2::geom_point(data = df %>% dplyr::filter(status != "Significant"),
                aes(x = log2fc, y = nlog10p, color = factor(status)),
                alpha = 0.6, shape = 19, size = 2) +
-    geom_point(data = df %>% filter(status == "Significant"),
+    ggplot2::geom_point(data = df %>% dplyr::filter(status == "Significant"),
                aes(x = log2fc, y = nlog10p, color = factor(status)),
                alpha = 0.8, shape = 19, size = 3) +
     ggprism::theme_prism(base_size = 18) +
     theme(legend.position = "none",
-          legend.title = element_blank(),
+          legend.title = ggplot2::element_blank(),
           legend.text = element_text(size = 14, face = "bold"),
           axis.title.y = element_text(size = 24, face = "bold"),
           axis.text = element_text(size = 18, face = "bold"),
           axis.title.x = element_text(size = 24, face = "bold"),
-          axis.minor.ticks.length = rel(0.5),
+          axis.minor.ticks.length = ggplot2::rel(0.5),
           plot.title = element_text(size = 24, face = "bold")) +
-    scale_color_manual(values = c("Upregulated" = "red2",
+    ggplot2::scale_color_manual(values = c("Upregulated" = "red2",
                                  "Downregulated" = "forestgreen",
                                  "Not Significant" = "darkgrey")) +
     labs(x = expression(log[2]*foldchange), y = expression(-log[10]*p)) +
-    geom_hline(yintercept = -log10(p_cutoff), linetype = "dashed", color = "black",
+    ggplot2::geom_hline(yintercept = -log10(p_cutoff), linetype = "dashed", color = "black",
                size = 0.75) 
   num_upregulated <- sum(df$status == "Upregulated")
   num_downregulated <- sum(df$status == "Downregulated")
   volcanoPlot <- volcanoPlot +
-    geom_label(aes(x = (x_lims * 0.3), y = (ymax/2)), label = paste(num_upregulated),
+    ggplot2::geom_label(aes(x = (x_lims * 0.3), y = (ymax/2)), label = paste(num_upregulated),
               size = 5, fontface = "bold") +
-    geom_label(aes(x = (-x_lims * 0.3), y = (ymax/2)), label = paste(num_downregulated),
+    ggplot2::geom_label(aes(x = (-x_lims * 0.3), y = (ymax/2)), label = paste(num_downregulated),
               size = 5, fontface = "bold")
   if (fc_cutoff != 0) {
-    volcanoPlot <- volcanoPlot + geom_vline(xintercept = c(-fc_cutoff, fc_cutoff),
-                                            linetype = "dashed", color = "black",
-                                            size = 0.75)
-  } else {
-    volcanoPlot <- volcanoPlot
+    volcanoPlot <- volcanoPlot +
+      ggplot2::geom_vline(xintercept = c(-fc_cutoff, fc_cutoff),
+                         linetype = "dashed", color = "black", size = 0.75)
   }
+
+  if (top_n > 0) {
+    if (is.null(label_col) && "Gene" %in% names(df)) {
+      label_col <- "Gene"
+    }
+    if (!is.null(label_col) &&
+        (!is.character(label_col) || length(label_col) != 1L ||
+         !(label_col %in% names(df)))) {
+      stop("label_col must name an existing column in df")
+    }
+    labels <- if (is.null(label_col)) rownames(df) else df[[label_col]]
+
+    # Use the plotted values as a fallback for missing raw p-values.
+    ranked_rows <- if ("pvalue" %in% names(df)) {
+      pvalues <- ifelse(is.na(df$pvalue), 10^(-df$nlog10p), df$pvalue)
+      order(pvalues, -df$nlog10p)
+    } else {
+      order(-df$nlog10p)
+    }
+    upregulated <- df$status == "Upregulated" & df$log2fc > 0
+    downregulated <- df$status == "Downregulated" & df$log2fc < 0
+    label_rows <- c(utils::head(ranked_rows[upregulated[ranked_rows]], top_n),
+                    utils::head(ranked_rows[downregulated[ranked_rows]], top_n))
+    if (length(label_rows) > 0L) {
+      label_data <- df[label_rows, , drop = FALSE]
+      label_data$label <- labels[label_rows]
+      volcanoPlot <- volcanoPlot +
+        ggrepel::geom_text_repel(data = label_data,
+                                 aes(x = log2fc, y = nlog10p, label = label),
+                                 max.overlaps = Inf)
+    }
+  }
+
   return(volcanoPlot)
 }

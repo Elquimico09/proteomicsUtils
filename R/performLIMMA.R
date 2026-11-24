@@ -1,0 +1,138 @@
+#' Fit Limma Models and Test Cohort Contrasts
+#'
+#' Fits one linear model per feature to log2-scale abundance data and uses
+#' limma's empirical Bayes moderation to test the requested contrasts.
+#'
+#' @param ... Two or more numeric data frames or matrices, or a single named
+#'   list of cohorts. Columns are sample replicates. Rows must represent the
+#'   same features in the same order. Name the arguments to set cohort names.
+#'   Unnamed cohort arguments use the supplied variable names or expressions.
+#' @param contrasts `"all"` (default) for every pairwise contrast, a character
+#'   vector of limma expressions such as `c("treated-control", "(treated+placebo)/2-control")`,
+#'   or a list of two-name vectors such as `list(c("control", "treated"))`.
+#'   Pairs test the second cohort minus the first. Expressions use cohort
+#'   names converted with `make.names(..., unique = TRUE)`.
+#'   Name the vector or list to set custom output labels.
+#' @return A list with `data` (original sample columns in input row order plus
+#'   `log2fc_<contrast>`, `<contrast>_raw_pvalue`, and `<contrast>_pvalue`),
+#'   `cohort_columns` (the sample columns for each cohort), and `contrasts`
+#'   (the numeric contrast weights with the original cohort names as rows).
+#'   `<contrast>_pvalue` contains Benjamini-Hochberg adjusted p-values across
+#'   features within each contrast. Unnamed pairwise contrasts use the label
+#'   `<numerator>_vs_<denominator>`, which can be used by [makeBoxplot()].
+#' @md
+#' @export
+#' @examples
+#' control <- data.frame(c1 = c(2, 5), c2 = c(3, 6), c3 = c(4, 6))
+#' treated <- data.frame(t1 = c(5, 6), t2 = c(7, 6), t3 = c(6, 7))
+#' result <- performLIMMA(control, treated, contrasts = "treated-control")
+#' result$data
+performLIMMA <- function(..., contrasts = "all") {
+  cohorts <- resolve_cohort_arguments(list(...), as.list(substitute(list(...)))[-1L])
+  if (length(cohorts) < 2L) {
+    stop("performLIMMA requires at least two cohorts")
+  }
+  validate_cohorts(cohorts)
+  result <- bind_cohort_data(cohorts)
+  if (!nrow(result$data)) {
+    stop("Cohorts must contain at least one feature row")
+  }
+  abundances <- as_abundance_matrix(result$data)
+
+  group_names <- names(cohorts)
+  coefficient_names <- make.names(group_names, unique = TRUE)
+  group <- factor(rep(group_names, lengths(result$cohort_columns)), levels = group_names)
+  design <- stats::model.matrix(~ 0 + group)
+  colnames(design) <- coefficient_names
+  weights <- limma_contrast_weights(contrasts, group_names, coefficient_names)
+
+  labels <- colnames(weights)
+  logfc_columns <- paste0("log2fc_", labels)
+  raw_columns <- paste0(labels, "_raw_pvalue")
+  adjusted_columns <- paste0(labels, "_pvalue")
+  output_names <- c(logfc_columns, raw_columns, adjusted_columns)
+  if (anyDuplicated(c(names(result$data), output_names))) {
+    stop("Contrast labels produce conflicting output column names")
+  }
+
+  fit <- limma::lmFit(abundances, design)
+  fit <- limma::eBayes(limma::contrasts.fit(fit, weights))
+  for (j in seq_along(labels)) {
+    result$data[[logfc_columns[j]]] <- fit$coefficients[, j]
+    result$data[[raw_columns[j]]] <- fit$p.value[, j]
+    result$data[[adjusted_columns[j]]] <- stats::p.adjust(fit$p.value[, j], method = "BH")
+  }
+  rownames(weights) <- group_names
+  result$contrasts <- weights
+  result
+}
+
+as_abundance_matrix <- function(data) {
+  columns <- if (is.matrix(data)) as.data.frame(data) else data
+  numeric_columns <- vapply(columns, function(column) {
+    (is.numeric(column) && !is.complex(column)) ||
+      (is.logical(column) && all(is.na(column)))
+  }, logical(1L))
+  if (!all(numeric_columns)) {
+    stop("Cohorts must contain numeric abundance columns. Non-numeric columns: ",
+         paste(names(columns)[!numeric_columns], collapse = ", "))
+  }
+  values <- as.matrix(data)
+  if (any(is.infinite(values))) {
+    stop("Cohort abundances must be finite or missing")
+  }
+  values
+}
+
+limma_contrast_weights <- function(contrasts, group_names, coefficient_names) {
+  if (identical(contrasts, "all")) {
+    contrasts <- utils::combn(group_names, 2L, simplify = FALSE)
+  }
+  labels <- names(contrasts)
+  if (is.null(labels)) {
+    labels <- rep("", length(contrasts))
+  }
+  if (!length(contrasts) || anyNA(labels)) {
+    stop("Provide at least one contrast with a valid label")
+  }
+
+  if (is.character(contrasts) && !anyNA(contrasts) && all(nzchar(trimws(contrasts)))) {
+    weights <- limma::makeContrasts(contrasts = unname(contrasts), levels = coefficient_names)
+  } else if (is.list(contrasts) && !is.data.frame(contrasts)) {
+    pairs <- vapply(contrasts, function(pair) {
+      if (!is.character(pair) || length(pair) != 2L || anyNA(pair) ||
+          pair[1L] == pair[2L]) {
+        stop("Each contrast pair must contain two distinct cohort names")
+      }
+      indices <- match(pair, group_names)
+      if (anyNA(indices)) {
+        stop("Unknown cohort in contrast: ", paste(pair, collapse = " vs "))
+      }
+      indices
+    }, integer(2L), USE.NAMES = FALSE)
+    weights <- matrix(0, nrow = length(group_names), ncol = length(contrasts),
+                      dimnames = list(coefficient_names, NULL))
+    columns <- seq_len(ncol(weights))
+    weights[cbind(pairs[1L, ], columns)] <- -1
+    weights[cbind(pairs[2L, ], columns)] <- 1
+  } else {
+    stop('contrasts must be "all", a character vector of expressions, or a list of cohort pairs')
+  }
+
+  if (any(!is.finite(weights)) || any(colSums(abs(weights)) == 0)) {
+    stop("Every contrast must have finite weights and at least one non-zero weight")
+  }
+  for (j in which(!nzchar(labels))) {
+    contrast <- weights[, j]
+    if (identical(sort(unname(contrast[contrast != 0])), c(-1, 1))) {
+      labels[j] <- paste0(group_names[contrast == 1], "_vs_", group_names[contrast == -1])
+    } else {
+      labels[j] <- colnames(weights)[j]
+    }
+  }
+  if (anyDuplicated(labels)) {
+    stop("Contrast labels must be unique. Supply names to distinguish the contrasts")
+  }
+  colnames(weights) <- labels
+  weights
+}

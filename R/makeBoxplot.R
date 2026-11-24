@@ -1,34 +1,37 @@
 # Function: makeBoxplot
-# Takes a long dataframe for plotting and a wide ANOVA results dataframe
-# containing Tukey p-values from performANOVA/perform2WayANOVA.
+# Takes a long data frame for plotting and a wide data frame of pairwise p-values.
 #
 # Args:
 # @param df: dataframe containing the data
-# @param pvalue_df: dataframe containing ANOVA/Tukey p-values
+# @param pvalue_df: data frame containing pairwise p-values
 # @param cohort_labels: vector containing cohort labels (plot order)
 # @param gene: gene name to plot
 #
 # Returns:
 # @return: ggplot2 object containing the boxplot
-#' Create Boxplot with Significant ANOVA Comparisons
+#' Create Boxplot with Significant Pairwise Comparisons
 #' @title Make Boxplot
 #' @description
-#' Creates a boxplot for a specific gene and adds significance brackets only for
-#' significant Tukey HSD pairwise comparisons from `performANOVA()` or
-#' `perform2WayANOVA()` output.
+#' Creates a boxplot for a specific gene and adds significance brackets for
+#' supplied pairwise p-values below 0.05.
 #' @param df A long-format dataframe with at least `Treatment` and `Abundance`
 #'   columns. If a `Gene` column is present, rows are filtered by `gene`.
-#' @param pvalue_df Output dataframe from `performANOVA()` or
-#'   `perform2WayANOVA()` containing `tukey_pvalue_<group1>_<group2>` columns.
+#' @param pvalue_df A wide data frame with one row per gene identified by its
+#'   `Gene` column or row name. Use numeric `<group1>_vs_<group2>_pvalue`
+#'   columns for pairwise p-values. Existing `tukey_pvalue_<group1>_<group2>`
+#'   columns from `performANOVA()` or `perform2WayANOVA()` also work and take
+#'   precedence when both formats are supplied for a pair. Group names match
+#'   `cohort_labels` in either order. P-values are used as supplied.
 #' @param cohort_labels A character vector of cohort labels in plotting order.
 #' @param gene The gene name to plot.
-#' @param tip_length Numeric tip length for significance brackets (default 0.04).
+#' @param tip_length Numeric tip length for significance brackets (default 0.0).
 #' @param label_size Numeric label size for significance annotations (default 5).
 #' @return A ggplot2 object containing the boxplot.
 #' @export
 #' @examples
-#' # p <- makeBoxplot(gene_long, anova_res, c("control", "treated", "placebo"), "ACTB", tip_length = 0.03, label_size = 4.5)
-makeBoxplot <- function(df, pvalue_df, cohort_labels, gene, tip_length = 0.04, label_size = 5) {
+#' # pvalue_df <- data.frame(Gene = "ACTB", control_vs_treated_pvalue = 0.004)
+#' # makeBoxplot(gene_long, pvalue_df, c("control", "treated"), "ACTB")
+makeBoxplot <- function(df, pvalue_df, cohort_labels, gene, tip_length = 0.0, label_size = 5) {
   if (!all(c("Treatment", "Abundance") %in% names(df))) {
     stop("`df` must contain `Treatment` and `Abundance` columns.")
   }
@@ -73,26 +76,21 @@ makeBoxplot <- function(df, pvalue_df, cohort_labels, gene, tip_length = 0.04, l
   pair_mat <- utils::combn(cohort_labels, 2)
   sig_rows <- list()
 
+  pvalue_columns <- names(p_row)
   for (j in seq_len(ncol(pair_mat))) {
     g1 <- pair_mat[1, j]
     g2 <- pair_mat[2, j]
 
-    col12 <- paste0("tukey_pvalue_", g1, "_", g2)
-    col21 <- paste0("tukey_pvalue_", g2, "_", g1)
-    col12_safe <- make.names(col12)
-    col21_safe <- make.names(col21)
-
-    pval <- NA_real_
-    if (col12 %in% names(p_row)) {
-      pval <- as.numeric(p_row[[col12]][1])
-    } else if (col21 %in% names(p_row)) {
-      pval <- as.numeric(p_row[[col21]][1])
-    } else if (col12_safe %in% names(p_row)) {
-      pval <- as.numeric(p_row[[col12_safe]][1])
-    } else if (col21_safe %in% names(p_row)) {
-      pval <- as.numeric(p_row[[col21_safe]][1])
+    tukey_columns <- paste0("tukey_pvalue_", c(g1, g2), "_", c(g2, g1))
+    pairwise_columns <- paste0(c(g1, g2), "_vs_", c(g2, g1), "_pvalue")
+    candidates <- c(tukey_columns, make.names(tukey_columns),
+                    pairwise_columns, make.names(pairwise_columns))
+    matched_columns <- intersect(candidates, pvalue_columns)
+    if (!length(matched_columns)) {
+      next
     }
 
+    pval <- as.numeric(p_row[[matched_columns[1L]]][1L])
     if (!is.na(pval) && pval < 0.05) {
       sig_rows[[length(sig_rows) + 1]] <- data.frame(
         group1 = g1,

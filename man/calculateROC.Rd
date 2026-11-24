@@ -2,61 +2,70 @@
 % Please edit documentation in R/calculateROC.R
 \name{calculateROC}
 \alias{calculateROC}
-\title{calculateROC}
+\title{Calculate ROC Curves}
 \usage{
-calculateROC(df, identifiers, target_vector, ci_level = 0.95)
+calculateROC(
+  ...,
+  df,
+  identifiers = NULL,
+  target_vector,
+  ci_level = 0.95,
+  contrasts = "all",
+  train_fraction = NULL
+)
 }
 \arguments{
-\item{df}{A dataframe containing predictor columns.}
+\item{...}{Two or more numeric cohort data frames or matrices, or one named
+list of cohorts. Rows are the same features in the same order, and columns
+are sample replicates. Name the arguments to set cohort names, or use the
+cohort variable names. The original positional call
+\code{calculateROC(df, identifiers, target_vector, ci_level)} also works.}
 
-\item{identifiers}{A character vector of column names in \code{df}
-for which the ROC analysis should be performed.}
+\item{df}{A data frame with samples in rows and predictors in columns,
+for use with \code{target_vector}.}
 
-\item{target_vector}{A numeric or factor vector containing the target values
-(commonly 0/1 for binary classification).}
+\item{identifiers}{In cohort mode, feature row names to analyze. Defaults to
+all features and uses row numbers as identifiers when the first cohort has
+no row names. With \code{df} and \code{target_vector}, supply predictor
+column names.}
 
-\item{ci_level}{A numeric value between 0 and 1 specifying the confidence
-level for the AUC CI (default is 0.95).}
+\item{target_vector}{A binary outcome vector aligned to the rows of \code{df}.}
+
+\item{ci_level}{Confidence level for the AUC interval. Defaults to 0.95.}
+
+\item{contrasts}{In cohort mode, \code{"all"} (default), pairwise expressions
+such as \code{c("treated-control", "treated-placebo")}, or a list such as
+\code{list(c("control", "treated"))}. As in \code{\link{performLIMMA}},
+expressions use syntactic cohort names, and vectors or lists can be named.
+The denominator or first group is the control. The numerator or second
+group is the case. Each contrast must compare exactly two cohorts.}
+
+\item{train_fraction}{Fraction of each cohort or outcome class to allocate
+to training. The default, \code{NULL}, uses all samples for the ROC. With
+a value strictly between 0 and 1, the training samples determine the score
+direction and the test samples determine the reported curve, AUC, and
+confidence interval. Each class needs at least two samples. Training
+counts round down, with at least one sample allocated to each partition.
+The split is reused across features and contrasts. Call \code{set.seed()}
+before this function to reproduce the split.}
 }
 \value{
-A data frame containing:
-  \itemize{
-    \item \strong{identifier}: Name of the predictor column
-    \item \strong{auc}: The AUC for that predictor
-    \item \strong{ci_lower}: Lower bound of the AUC confidence interval
-    \item \strong{ci_upper}: Upper bound of the AUC confidence interval
-    \item \strong{sensitivity}: Sensitivity at various thresholds
-    \item \strong{specificity}: 1 - Specificity at those thresholds
-  }
+A long data frame with \code{identifier}, \code{auc}, \code{ci_lower},
+  \code{ci_upper}, \code{std_error}, \code{sensitivity}, and \code{specificity}.
+  The \code{specificity} column stores the false-positive rate (1 - specificity).
+  Cohort calls also include \code{contrast}, \code{control}, and \code{case}.
 }
 \description{
-Given a dataframe of predictors and a target vector,
-this function calculates ROC curves, AUC values, confidence intervals,
-and associated metrics for each specified predictor.
+Calculates ROC curves and AUC confidence intervals for individual predictors
+or for features measured across pairs of cohorts.
 }
 \examples{
-\dontrun{
-library(pROC)
-library(dplyr)
+control <- data.frame(c1 = c(2, 5), c2 = c(3, 6), c3 = c(4, 6),
+                      row.names = c("P1", "P2"))
+treated <- data.frame(t1 = c(3, 6), t2 = c(5, 5), t3 = c(4, 7),
+                      row.names = c("P1", "P2"))
+calculateROC(control, treated, contrasts = "treated-control")
 
-# Sample data
-set.seed(123)
-df_example <- data.frame(
-  Predictor1 = runif(50, min = 0, max = 1),
-  Predictor2 = runif(50, min = 0, max = 1)
-)
-
-# Binary outcome (0 or 1)
-target_vec <- rbinom(50, size = 1, prob = 0.3)
-
-# Calculate ROC for both columns
-roc_results <- calculateROC(
-  df = df_example,
-  identifiers = c("Predictor1", "Predictor2"),
-  target_vector = target_vec
-)
-
-head(roc_results)
-}
-
+predictors <- data.frame(P1 = c(2, 3, 4, 3, 5, 4))
+calculateROC(predictors, "P1", c(0, 0, 0, 1, 1, 1))
 }

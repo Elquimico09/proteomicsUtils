@@ -4,7 +4,7 @@
 \alias{makeVolcano}
 \title{Make Volcano Plot}
 \usage{
-makeVolcano(df, fc_cutoff = 0, p_cutoff = 0.05)
+makeVolcano(df, fc_cutoff = 0, p_cutoff = 0.05, top_n = 0, label_col = NULL)
 }
 \arguments{
 \item{df}{A dataframe containing 'log2fc' and 'nlog10p' columns}
@@ -12,6 +12,14 @@ makeVolcano(df, fc_cutoff = 0, p_cutoff = 0.05)
 \item{fc_cutoff}{Fold change cutoff (default 0)}
 
 \item{p_cutoff}{P-value cutoff (default 0.05)}
+
+\item{top_n}{Maximum number of points to label on each side, ranked by
+smallest p-value among points that pass the cutoffs. Set to 0 (the default)
+to omit point labels.
+When `pvalue` is unavailable, ranking uses `nlog10p`.}
+
+\item{label_col}{Name of the column to use for point labels. Defaults to
+`Gene` if present, or row names otherwise.}
 }
 \value{
 A ggplot2 object containing the volcano plot
@@ -23,6 +31,9 @@ Creates a volcano plot from differential expression results.
 Create Volcano Plot
 }
 \examples{
-# df <- data.frame(log2fc=rnorm(100), nlog10p=runif(100, 0, 5), pvalue=runif(100))
-# plot <- makeVolcano(df, fc_cutoff=1, p_cutoff=0.05)
+df <- data.frame(Gene = paste0("Gene", 1:20),
+                 log2fc = rep(c(-2, 2), each = 10),
+                 pvalue = seq(0.001, 0.02, length.out = 20))
+df$nlog10p <- -log10(df$pvalue)
+makeVolcano(df, fc_cutoff = 1, top_n = 5)
 }

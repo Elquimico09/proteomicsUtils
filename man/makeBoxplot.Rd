@@ -17,8 +17,12 @@ makeBoxplot(
 \item{df}{A long-format dataframe with at least `Treatment` and `Abundance`
 columns. If a `Gene` column is present, rows are filtered by `gene`.}
 
-\item{pvalue_df}{Output dataframe from `performANOVA()` or
-`perform2WayANOVA()` containing `tukey_pvalue_<group1>_<group2>` columns.}
+\item{pvalue_df}{A wide data frame with one row per gene identified by its
+`Gene` column or row name. Use numeric `<group1>_vs_<group2>_pvalue`
+columns for pairwise p-values. Existing `tukey_pvalue_<group1>_<group2>`
+columns from `performANOVA()` or `perform2WayANOVA()` also work and take
+precedence when both formats are supplied for a pair. Group names match
+`cohort_labels` in either order. P-values are used as supplied.}
 
 \item{cohort_labels}{A character vector of cohort labels in plotting order.}
 
@@ -32,13 +36,13 @@ columns. If a `Gene` column is present, rows are filtered by `gene`.}
 A ggplot2 object containing the boxplot.
 }
 \description{
-Creates a boxplot for a specific gene and adds significance brackets only for
-significant Tukey HSD pairwise comparisons from `performANOVA()` or
-`perform2WayANOVA()` output.
+Creates a boxplot for a specific gene and adds significance brackets for
+supplied pairwise p-values below 0.05.
 }
 \details{
-Create Boxplot with Significant ANOVA Comparisons
+Create Boxplot with Significant Pairwise Comparisons
 }
 \examples{
-# p <- makeBoxplot(gene_long, anova_res, c("control", "treated", "placebo"), "ACTB", tip_length = 0.03, label_size = 4.5)
+# pvalue_df <- data.frame(Gene = "ACTB", control_vs_treated_pvalue = 0.004)
+# makeBoxplot(gene_long, pvalue_df, c("control", "treated"), "ACTB")
 }

@@ -2,46 +2,45 @@
 % Please edit documentation in R/performANOVA.R
 \name{performANOVA}
 \alias{performANOVA}
-\title{Perform ANOVA on Multiple Cohorts}
+\title{Perform One-Way ANOVA on Multiple Cohorts}
 \usage{
 performANOVA(..., comparisons = "all", log_scale = TRUE)
 }
 \arguments{
-\item{...}{Data frames, each containing data for one cohort.
-All data frames must have the same number of rows.}
+\item{...}{Numeric data frames or matrices, one per cohort, or a single
+named list of cohorts. Rows must represent the same features in the same
+order. Columns are replicates. Name the arguments to set cohort names.
+Unnamed cohort arguments use the supplied variable names or expressions.}
 
-\item{comparisons}{Which pairwise comparisons to include in output. Options:
-- "all" (default): include all pairwise comparisons
-- A list of character vectors specifying pairs, e.g.,
-  list(c("control", "treated"), c("control", "placebo")).
-  Group names must match the variable names passed in.}
+\item{comparisons}{\code{"all"} (default) for all Tukey HSD comparisons, a list
+of two-name vectors for selected pairs, or \code{NULL} to run ANOVA alone.
+For one pair you can also supply a single two-name vector. Tukey p-values
+are adjusted across all fitted cohorts. Pairs can be requested in either
+order. Output names and fold-change directions follow the input cohort
+order.}
 
-\item{log_scale}{Logical; whether input data are already on a log scale.
-- TRUE (default): fold change is computed as mean(group2) - mean(group1)
-- FALSE: fold change is computed as mean(group2) / mean(group1), and log2fc
-  is computed as log2(fold change)}
+\item{log_scale}{Logical. For log2 input (default), fold change and log2
+fold change are both the second cohort mean minus the first. For linear
+input, fold change is the second mean divided by the first, and log2 fold
+change is the log2 of that ratio.}
 }
 \value{
-A named list with:
-  - data: A data frame with the combined original data plus computed columns:
-    anova_pvalue, tukey_pvalue_X_Y, foldchange_X_Y, and log2fc_X_Y.
-  - cohort_columns: A named list where each element corresponds to a cohort
-    and contains the original column names for that cohort.
+A list with \code{data}, the combined replicate columns and
+\code{anova_pvalue}, plus \code{tukey_pvalue_X_Y}, \code{foldchange_X_Y}, and
+\code{log2fc_X_Y} for each selected pair. \code{cohort_columns} maps each cohort
+to its replicate columns in \code{data}.
 }
 \description{
-Takes data frames as arguments, each belonging to a cohort, and performs an ANOVA on each row.
-Works dynamically with 3 or more groups. The function returns a data frame with the p-value
-from the ANOVA, Tukey's HSD p-values for pairwise comparisons, and fold changes for each
-pairwise comparison. Column names are automatically derived from the variable names passed in.
+Fits a one-way ANOVA for each feature across three to seven cohorts. Each
+row needs at least three non-missing replicate values in every cohort.
+Rows with insufficient replicates receive p-values of 1 and fold changes of 0.
 }
 \examples{
-# For 3 groups (all pairwise comparisons)
-result <- performANOVA(control, treated, placebo)
-result$data
-result$cohort_columns
-
-# Only specific comparisons
+control <- data.frame(c1 = 1, c2 = 2, c3 = 4)
+treated <- data.frame(t1 = 3, t2 = 5, t3 = 6)
+placebo <- data.frame(p1 = 2, p2 = 2, p3 = 3)
 result <- performANOVA(control, treated, placebo,
                        comparisons = list(c("control", "treated"),
                                           c("control", "placebo")))
+result$data
 }

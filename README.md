@@ -104,18 +104,48 @@ pca_plot <- normalized %>%
 - `filterMissingValues()` - Filter rows with too many missing values
 - `imputeValues()` - Impute missing values
 - `performTTest()` - Perform t-tests
-- `performANOVA4()` - Perform ANOVA with 4 cohorts
+- `performANOVA()` - Run row-wise one-way ANOVA on 3–7 cohorts with Tukey HSD comparisons
+- `performLIMMA()` - Test contrasts across cohorts with limma
 - `makeVolcano()` - Create volcano plots
 - `performPCA()` - Perform PCA analysis
 - `plotPCA()` - Create PCA plots
 - `makeClustermap()` - Create heatmaps
 - `geneOntology()` - Perform gene ontology analysis
-- `calculateROC()` - Calculate and plot ROC curves
+- `calculateROC()` - Calculate ROC curves and AUC
+- `plotROC()` - Plot ROC results as step curves
 - `create_grouped_boxplot()` - Create grouped boxplots
+
+### ANOVA with selected Tukey comparisons
+
+Pass cohorts as data frames or matrices with features in the same row order and replicates in columns.
+
+```r
+result <- performANOVA(
+    control = control_data, treated = treated_data, placebo = placebo_data,
+    comparisons = list(c("control", "treated"), c("control", "placebo"))
+)
+result$data
+```
+
+Use `comparisons = "all"` for all pairs or `comparisons = NULL` for the ANOVA alone. Tukey p-values are adjusted across all cohorts in the model.
+
+### Limma with selected contrasts
+
+Pass log2-scale abundance data with features in the same row order and replicates in columns.
+
+```r
+result <- performLIMMA(
+    control = control_data, treated = treated_data, placebo = placebo_data,
+    contrasts = c("treated-control", "treated-placebo")
+)
+result$data[c("log2fc_treated_vs_control", "treated_vs_control_pvalue")]
+```
+
+Pairwise columns such as `treated_vs_control_pvalue` contain BH-adjusted p-values and can be passed to `makeBoxplot()` with gene IDs in `Gene` or the row names. Raw p-values are available in `treated_vs_control_raw_pvalue`.
 
 ## Available Functions
 
-The package includes 31 functions:
+The package includes these functions:
 
 1. calculateROC
 2. calculateSVM
@@ -148,6 +178,8 @@ The package includes 31 functions:
 29. scale_matrix_rows
 30. testNormality
 31. visualizeDist
+32. performLIMMA
+33. plotROC
 
 ## License
 
