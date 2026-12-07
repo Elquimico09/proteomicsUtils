@@ -54,11 +54,6 @@ makeClustermap <- function(df, scale = TRUE, show_rownames = FALSE, rownames = N
       dplyr::filter(abs(log2fc) >= log2fc_cutoff)
   }
 
-  # if the df has a gene column, set it as the rownames
-  if ("Gene" %in% colnames(df)) {
-    rownames <- df$Gene
-  }
-
   df <- df %>%
     dplyr::select(where(is.numeric)) %>%
     dplyr::select(-dplyr::any_of(c("log2fc", "pvalue", "foldchange", "nlog10p"))) %>%

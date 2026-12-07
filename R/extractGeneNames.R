@@ -16,12 +16,9 @@
 #' # Extract gene names from proteomics data
 #' cleaned_data <- extractGeneNames(protein_df)
 extractGeneNames <- function(df) {
-  df$Gene <- sapply(df$Description, extractGeneName)
-
-  # split description by OS= and take first part
-  df$Description <- sapply(df$Description, function(desc) {
-    strsplit(desc, " OS=")[[1]][1]
-  })
+  parsed <- extractGeneName(df)
+  df$Gene <- parsed$Gene
+  df$Description <- parsed$Protein
 
   df <- df  %>%
     dplyr::select(Gene, Description, Accession, dplyr::everything())
