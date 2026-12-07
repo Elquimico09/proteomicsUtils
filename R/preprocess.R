@@ -92,8 +92,14 @@ extractGeneName <- function(df) {
   }
   
   # Extract Gene Name
-  df$Gene <- sub(".* GN=([^ ]+).*", "\\1", df$Description)
-  
+  pattern <- ".* GN=([^ ]+).*"
+
+  df$Gene <- ifelse(
+    grepl(pattern, df$Description),
+    sub(pattern, "\\1", df$Description),
+    NA_character_
+  )
+    
   # Extract Protein Name by splitting on OS= and taking the first part
   df$Protein <- sub(" OS=.*", "", df$Description)
   
