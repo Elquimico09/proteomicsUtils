@@ -35,7 +35,7 @@ filterMissingValues <- function(df, threshold = 0.7) {
   df_numeric <- df %>% select(where(is.numeric))
   df_character <- df %>% select(where(is.character))
   df_numeric <- df_numeric %>% mutate(coverage = rowSums(!is.na(.)) / ncol(df_numeric))
-  df_merged <- cbind(df_character, df_numeric) %>% filter(coverage > threshold) %>% 
+  df_merged <- cbind(df_character, df_numeric) %>% filter(coverage >= threshold) %>% 
     select(-coverage)
   return(df_merged)
 }
