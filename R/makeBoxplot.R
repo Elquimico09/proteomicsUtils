@@ -14,7 +14,8 @@
 #'   columns for pairwise p-values. Existing `tukey_pvalue_<group1>_<group2>`
 #'   columns from `performANOVA()` or `perform2WayANOVA()` also work and take
 #'   precedence when both formats are supplied for a pair. Group names match
-#'   `cohort_labels` in either order. P-values are used as supplied.
+#'   `cohort_labels` in either order. P-values are used as supplied. Omit this
+#'   argument to plot long-format data without significance brackets.
 #' @param cohort_labels For long-format input, cohort labels in plotting order.
 #' @param gene For long-format input, the gene name to plot.
 #' @param tip_length `NULL` (default) draws each bracket leg down toward the
@@ -43,6 +44,12 @@
 makeBoxplot <- function(df, pvalue_df = NULL, cohort_labels = NULL, gene = NULL,
                         tip_length = NULL, label_size = 5, id_col = NULL, id = NULL,
                         brackets_outside = TRUE) {
+  make_abundance_plot(df, pvalue_df, cohort_labels, gene, tip_length, label_size,
+                      id_col, id, brackets_outside, type = "box")
+}
+
+make_abundance_plot <- function(df, pvalue_df, cohort_labels, gene, tip_length,
+                                label_size, id_col, id, brackets_outside, type) {
   if (is.list(df) && !is.data.frame(df)) {
     if (!is.data.frame(df$data) || !length(df$cohort_columns) || !is.data.frame(df$pvalue_df)) {
       stop("Supply a result from performLIMMA() or performANOVA() with data, cohort_columns, and pvalue_df.")
@@ -103,64 +110,49 @@ makeBoxplot <- function(df, pvalue_df = NULL, cohort_labels = NULL, gene = NULL,
   if (!any(visible)) {
     stop("No finite abundance values available for the requested plot.")
   }
-  cohort_tops <- tapply(df$Abundance[visible], df$Treatment[visible], max)
+  observations <- df[visible, , drop = FALSE]
+  cohort_tops <- tapply(observations$Abundance, observations$Treatment, max)
+  min_y <- min(observations$Abundance)
+  max_y <- max(observations$Abundance)
 
-  if ("Gene" %in% names(pvalue_df)) {
-    p_rows <- pvalue_df[pvalue_df$Gene == gene, , drop = FALSE]
-  } else if (!is.null(rownames(pvalue_df))) {
-    p_rows <- pvalue_df[rownames(pvalue_df) == gene, , drop = FALSE]
+  p <- ggplot2::ggplot(df, ggplot2::aes(x = Treatment, y = Abundance))
+  if (type == "box") {
+    p <- p + ggplot2::geom_boxplot(
+      ggplot2::aes(fill = Treatment), width = 0.6, alpha = 0.6,
+      color = "black", outlier.shape = NA
+    )
+  } else if (type == "bar") {
+    groups <- split(observations$Abundance, observations$Treatment, drop = TRUE)
+    bar_stats <- do.call(rbind, lapply(groups, ggplot2::mean_se))
+    bar_stats$Treatment <- factor(names(groups), levels = cohort_labels)
+
+    # Error bars can extend past the observations in small cohorts.
+    cohort_tops[names(groups)] <- pmax(cohort_tops[names(groups)], bar_stats$ymax, na.rm = TRUE)
+    min_y <- min(min_y, bar_stats$ymin, na.rm = TRUE)
+    max_y <- max(cohort_tops, na.rm = TRUE)
+
+    p <- p + ggplot2::geom_col(
+      data = bar_stats, mapping = ggplot2::aes(y = y, fill = Treatment),
+      width = 0.6, alpha = 0.6, color = "black"
+    ) + ggplot2::geom_errorbar(
+      data = bar_stats, mapping = ggplot2::aes(y = y, ymin = ymin, ymax = ymax),
+      width = 0.2, na.rm = TRUE
+    )
+  }
+
+  if (type == "dot") {
+    p <- p + ggbeeswarm::geom_quasirandom(
+      ggplot2::aes(fill = Treatment), data = observations, shape = 21, color = "black",
+      size = 1.5, width = 0.2, alpha = 0.75
+    )
   } else {
-    stop("Could not identify gene rows in `pvalue_df`. Add a `Gene` column or rownames.")
+    p <- p + ggplot2::geom_jitter(
+      ggplot2::aes(fill = Treatment), shape = 21, color = "black", size = 1.5,
+      width = 0.2, height = if (brackets_outside) 0 else NULL,
+      alpha = if (type == "bar") 0.7 else 0.75
+    )
   }
 
-  if (nrow(p_rows) == 0) {
-    stop("Requested gene was not found in `pvalue_df`.")
-  }
-
-  p_row <- p_rows[1, , drop = FALSE]
-
-  p_to_signif <- function(p) {
-    if (is.na(p)) return("")
-    if (p < 0.001) return("***")
-    if (p < 0.01) return("**")
-    if (p < 0.05) return("*")
-    ""
-  }
-
-  pair_mat <- utils::combn(cohort_labels, 2)
-  sig_rows <- list()
-
-  pvalue_columns <- names(p_row)
-  for (j in seq_len(ncol(pair_mat))) {
-    g1 <- pair_mat[1, j]
-    g2 <- pair_mat[2, j]
-    if (is.null(tip_length) && anyNA(cohort_tops[c(g1, g2)])) {
-      next
-    }
-
-    tukey_columns <- paste0("tukey_pvalue_", c(g1, g2), "_", c(g2, g1))
-    pairwise_columns <- paste0(c(g1, g2), "_vs_", c(g2, g1), "_pvalue")
-    candidates <- c(tukey_columns, make.names(tukey_columns),
-                    pairwise_columns, make.names(pairwise_columns))
-    matched_columns <- intersect(candidates, pvalue_columns)
-    if (!length(matched_columns)) {
-      next
-    }
-
-    pval <- as.numeric(p_row[[matched_columns[1L]]][1L])
-    if (!is.na(pval) && pval < 0.05) {
-      sig_rows[[length(sig_rows) + 1]] <- data.frame(
-        group1 = g1,
-        group2 = g2,
-        p.adj = pval,
-        p.adj.signif = p_to_signif(pval),
-        stringsAsFactors = FALSE
-      )
-    }
-  }
-
-  min_y <- min(df$Abundance[visible])
-  max_y <- max(df$Abundance[visible])
   y_range <- max_y - min_y
   if (is.na(y_range) || y_range == 0) y_range <- 1
 
@@ -176,9 +168,9 @@ makeBoxplot <- function(df, pvalue_df = NULL, cohort_labels = NULL, gene = NULL,
     ymax <- max_y + y_step
   }
 
-  pvalue_ann <- NULL
-  if (length(sig_rows) > 0) {
-    pvalue_ann <- do.call(rbind, sig_rows)
+  pvalue_ann <- abundance_plot_comparisons(pvalue_df, gene, cohort_labels,
+                                          cohort_tops, tip_length)
+  if (!is.null(pvalue_ann)) {
     if (is.null(tip_length)) {
       span <- match(pvalue_ann$group2, cohort_labels) - match(pvalue_ann$group1, cohort_labels)
       pvalue_ann <- pvalue_ann[order(span), , drop = FALSE]
@@ -190,23 +182,7 @@ makeBoxplot <- function(df, pvalue_df = NULL, cohort_labels = NULL, gene = NULL,
   }
   draw_outside <- brackets_outside && !is.null(pvalue_ann)
 
-  p <- ggplot2::ggplot(df, ggplot2::aes(x = Treatment, y = Abundance)) +
-    ggplot2::geom_boxplot(
-      ggplot2::aes(fill = Treatment),
-      width = 0.6,
-      alpha = 0.6,
-      color = "black",
-      outlier.shape = NA
-    ) +
-    ggplot2::geom_jitter(
-      ggplot2::aes(fill = Treatment),
-      shape = 21,
-      color = "black",
-      size = 1.5,
-      width = 0.2,
-      height = if (brackets_outside) 0 else NULL,
-      alpha = 0.75
-    ) +
+  p <- p +
     ggprism::theme_prism(base_size = 8) +
     ggplot2::labs(title = gene, x = NULL, y = "Log2Abundance") +
     ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1, vjust = 1)) +
@@ -217,23 +193,21 @@ makeBoxplot <- function(df, pvalue_df = NULL, cohort_labels = NULL, gene = NULL,
   if (draw_outside) {
     # The title margin scales with the figure so taller panels leave more room.
     bracket_height <- (max(pvalue_ann$y.position) - ymax) / panel_range
-    label_space <- 0.3*min(0.3, 0.01 + 0.02 * max(label_size))
+    label_space <- 0.3 * min(0.3, 0.01 + 0.02 * max(label_size))
     title_gap <- (bracket_height + label_space) / (1 + bracket_height)
     p <- p + ggplot2::theme(plot.title = ggplot2::element_text(
       margin = ggplot2::margin(b = title_gap, unit = "npc")
     ))
   }
 
-  if (exists("colors", inherits = TRUE)) {
-    color_values <- get("colors", inherits = TRUE)
-    if (length(color_values) >= length(cohort_labels)) {
-      p <- p + ggplot2::scale_fill_manual(values = color_values[seq_along(cohort_labels)])
-    }
+  color_values <- get0("colors", inherits = TRUE)
+  if (is.atomic(color_values) && length(color_values) >= length(cohort_labels)) {
+    p <- p + ggplot2::scale_fill_manual(values = color_values[seq_along(cohort_labels)])
   }
 
-  if (!is.null(pvalue_ann) && nrow(pvalue_ann) > 0) {
+  if (!is.null(pvalue_ann)) {
     if (is.null(tip_length)) {
-      legs <- boxplot_bracket_legs(pvalue_ann, cohort_tops, 0.025 * y_range, y_step / 2)
+      legs <- abundance_plot_bracket_legs(pvalue_ann, cohort_tops, 0.025 * y_range, y_step / 2)
     }
     p <- p + ggprism::add_pvalue(
       pvalue_ann,
@@ -254,7 +228,50 @@ makeBoxplot <- function(df, pvalue_df = NULL, cohort_labels = NULL, gene = NULL,
   return(p)
 }
 
-boxplot_bracket_legs <- function(brackets, cohort_tops, data_gap, bracket_gap) {
+abundance_plot_comparisons <- function(pvalue_df, gene, cohort_labels, cohort_tops, tip_length) {
+  if (is.null(pvalue_df) || length(cohort_labels) < 2L) {
+    return(NULL)
+  }
+
+  if ("Gene" %in% names(pvalue_df)) {
+    p_rows <- pvalue_df[which(pvalue_df$Gene == gene), , drop = FALSE]
+  } else if (!is.null(rownames(pvalue_df))) {
+    p_rows <- pvalue_df[rownames(pvalue_df) == gene, , drop = FALSE]
+  } else {
+    stop("Could not identify gene rows in `pvalue_df`. Add a `Gene` column or rownames.")
+  }
+
+  if (nrow(p_rows) == 0) {
+    stop("Requested gene was not found in `pvalue_df`.")
+  }
+
+  pairs <- utils::combn(cohort_labels, 2L, simplify = FALSE)
+  sig_rows <- lapply(pairs, function(pair) {
+    if (is.null(tip_length) && anyNA(cohort_tops[pair])) {
+      return(NULL)
+    }
+
+    tukey_columns <- paste0("tukey_pvalue_", pair, "_", rev(pair))
+    pairwise_columns <- paste0(pair, "_vs_", rev(pair), "_pvalue")
+    candidates <- c(tukey_columns, make.names(tukey_columns),
+                    pairwise_columns, make.names(pairwise_columns))
+    matched_columns <- intersect(candidates, names(p_rows))
+    if (!length(matched_columns)) {
+      return(NULL)
+    }
+
+    pval <- as.numeric(p_rows[[matched_columns[1L]]][1L])
+    if (is.na(pval) || pval >= 0.05) {
+      return(NULL)
+    }
+
+    data.frame(group1 = pair[1L], group2 = pair[2L], p.adj = pval,
+               p.adj.signif = strrep("*", 1L + (pval < 0.01) + (pval < 0.001)))
+  })
+  do.call(rbind, sig_rows)
+}
+
+abundance_plot_bracket_legs <- function(brackets, cohort_tops, data_gap, bracket_gap) {
   cohort_labels <- names(cohort_tops)
   left <- match(brackets$group1, cohort_labels)
   right <- match(brackets$group2, cohort_labels)

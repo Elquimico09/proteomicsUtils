@@ -6,44 +6,62 @@
 \usage{
 makeBarplot(
   df,
-  pvalue_df,
-  cohort_labels,
-  gene,
-  tip_length = 0.04,
-  label_size = 5
+  pvalue_df = NULL,
+  cohort_labels = NULL,
+  gene = NULL,
+  tip_length = NULL,
+  label_size = 5,
+  id_col = NULL,
+  id = NULL,
+  brackets_outside = TRUE
 )
 }
 \arguments{
-\item{df}{A long-format dataframe with at least `Treatment` and `Abundance`
-columns. If a `Gene` column is present, rows are filtered by `gene`.}
+\item{df}{A `performLIMMA()` or `performANOVA()` result, or a long-format
+data frame with at least `Treatment` and `Abundance` columns. If it has a
+`Gene` column, rows are filtered by `gene`.}
 
-\item{pvalue_df}{Output dataframe from `performANOVA()` containing
-`tukey_pvalue_<group1>_<group2>` columns.}
+\item{pvalue_df}{For long-format input, a wide data frame with one row per
+gene identified by its `Gene` column or row name. Use numeric
+`<group1>_vs_<group2>_pvalue`
+columns for pairwise p-values. Existing `tukey_pvalue_<group1>_<group2>`
+columns from `performANOVA()` or `perform2WayANOVA()` also work and take
+precedence when both formats are supplied for a pair. Group names match
+`cohort_labels` in either order. P-values are used as supplied. Omit this
+argument to plot long-format data without significance brackets.}
 
-\item{cohort_labels}{A character vector of cohort labels in plotting order.}
+\item{cohort_labels}{For long-format input, cohort labels in plotting order.}
 
-\item{gene}{The gene name to plot.}
+\item{gene}{For long-format input, the gene name to plot.}
 
-\item{tip_length}{Numeric tip length for significance brackets (default 0.04).}
+\item{tip_length}{`NULL` (default) draws each bracket leg down toward the
+highest plotted value in its cohort. Supply a numeric value for fixed
+tip lengths, or `0` for horizontal bars.}
 
 \item{label_size}{Numeric label size for significance annotations (default 5).}
+
+\item{id_col}{For LIMMA or ANOVA input, the name of a column supplied in
+`protein_info`. Use `"protein_info"` if a vector was supplied.}
+
+\item{id}{For LIMMA or ANOVA input, the value that identifies a single row in
+`id_col`. The column name and ID can also be passed as the second and
+third positional arguments.}
+
+\item{brackets_outside}{Logical. Draw significance brackets above the
+y-axis limits (default `TRUE`). Use `FALSE` to include them within the
+panel and extend the y-axis.}
 }
 \value{
 A ggplot2 object containing the barplot.
 }
 \description{
-Creates a barplot for a specific gene and adds significance brackets only for
-significant Tukey HSD pairwise comparisons from `performANOVA()` output.
-}
-\details{
-Create Barplot with Significant ANOVA Comparisons
+Plots each cohort's mean abundance with standard error bars and individual
+sample points. Adds significance brackets for supplied pairwise p-values
+below 0.05. LIMMA and ANOVA result objects supply BH-adjusted p-values.
 }
 \examples{
-# anova_res <- performANOVA(control, treated, placebo)
-# gene_long <- data.frame(
-#   Treatment = rep(c("control", "treated", "placebo"), each = 4),
-#   Abundance = rnorm(12),
-#   Gene = "ACTB"
-# )
-# p <- makeBarplot(gene_long, anova_res, c("control", "treated", "placebo"), "ACTB", tip_length = 0.03, label_size = 4.5)
+abundance <- data.frame(Treatment = rep(c("control", "treated"), each = 3),
+                        Abundance = c(2, 3, 4, 5, 7, 6))
+pvalues <- data.frame(Gene = "ACTB", control_vs_treated_pvalue = 0.004)
+makeBarplot(abundance, pvalues, c("control", "treated"), "ACTB")
 }

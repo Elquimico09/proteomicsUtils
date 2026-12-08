@@ -27,7 +27,8 @@ gene identified by its `Gene` column or row name. Use numeric
 columns for pairwise p-values. Existing `tukey_pvalue_<group1>_<group2>`
 columns from `performANOVA()` or `perform2WayANOVA()` also work and take
 precedence when both formats are supplied for a pair. Group names match
-`cohort_labels` in either order. P-values are used as supplied.}
+`cohort_labels` in either order. P-values are used as supplied. Omit this
+argument to plot long-format data without significance brackets.}
 
 \item{cohort_labels}{For long-format input, cohort labels in plotting order.}
 
