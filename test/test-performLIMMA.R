@@ -120,3 +120,53 @@ testthat::test_that("limma rejects mis-sized or conflicting protein information"
     "distinct from sample and contrast column names"
   )
 })
+
+testthat::test_that("limma fits inputData contrasts against mapped Group labels", {
+  samples <- c("T1", "C1", "P1", "C2", "P2", "T2", "P3", "T3", "C3")
+  mapping <- data.frame(Sample = factor(samples),
+                        Group = c("low-dose", "control", "placebo", "control", "placebo",
+                                  "low-dose", "placebo", "low-dose", "control"),
+                        Condition = "ignored")
+  proteins <- data.frame(Accession = limma_rows, Gene = c("ACTB", "TP53", "GAPDH"),
+                         row.names = limma_rows)
+  abundance <- as.data.frame(do.call(cbind, limma_cohorts))
+  input <- proteomicsUtils::inputData(cbind(proteins, abundance), mapping, names(proteins))
+  contrasts <- c(dose = "low.dose-control", pooled = "(low.dose+placebo)/2-control")
+  result <- proteomicsUtils::performLIMMA(input, contrasts = contrasts)
+
+  expected_cohorts <- limma_cohorts[c("treated", "control", "placebo")]
+  names(expected_cohorts)[1L] <- "low-dose"
+  baseline <- proteomicsUtils::performLIMMA(expected_cohorts, contrasts = contrasts,
+                                            protein_info = proteins)
+  testthat::expect_identical(result$cohort_columns, lapply(expected_cohorts, colnames))
+  testthat::expect_identical(rownames(result$contrasts), names(expected_cohorts))
+  testthat::expect_equal(result$contrasts, baseline$contrasts)
+  testthat::expect_equal(result$data[names(baseline$data)], baseline$data)
+  testthat::expect_identical(names(result$data)[seq_len(ncol(proteins) + length(samples))],
+                             c(names(proteins), samples))
+  testthat::expect_identical(names(result$pvalue_df), c("Gene", "low-dose_vs_control_pvalue"))
+  testthat::expect_equal(result$pvalue_df, baseline$pvalue_df)
+
+  paired <- proteomicsUtils::performLIMMA(input, contrasts = list(c("control", "low-dose")))
+  testthat::expect_equal(paired$data[["log2fc_low-dose_vs_control"]], result$data$log2fc_dose)
+  plot <- proteomicsUtils::makeBoxplot(result, id_col = "Accession", id = "P3")
+  testthat::expect_identical(levels(plot$data$Treatment), names(expected_cohorts))
+})
+
+testthat::test_that("limma accepts a custom grouping column and protein annotations", {
+  abundance <- as.data.frame(cbind(limma_cohorts$control, limma_cohorts$treated))
+  mapping <- data.frame(Sample = names(abundance), Treatment = rep(c("control", "treated"), each = 3L))
+  values <- cbind(data.frame(Accession = limma_rows), abundance)
+  input <- proteomicsUtils::inputData(values, mapping, "Accession")
+
+  testthat::expect_error(proteomicsUtils::performLIMMA(input), "group_col")
+  custom <- proteomicsUtils::performLIMMA(input, group_col = "Treatment", protein_info = limma_rows)
+  testthat::expect_identical(colnames(custom$contrasts), "treated_vs_control")
+  testthat::expect_identical(custom$data$protein_info, limma_rows)
+  unannotated <- proteomicsUtils::performLIMMA(input, group_col = "Treatment", protein_info = NULL)
+  testthat::expect_identical(names(unannotated$data)[1L], mapping$Sample[1L])
+  testthat::expect_error(
+    proteomicsUtils::performLIMMA(input, group_col = "Treatment", contrasts = list(c("control", "wrong"))),
+    "Unknown cohort"
+  )
+})

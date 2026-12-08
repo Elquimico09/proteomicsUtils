@@ -4,29 +4,36 @@
 \alias{performLIMMA}
 \title{Fit Limma Models and Test Cohort Contrasts}
 \usage{
-performLIMMA(..., contrasts = "all", protein_info = NULL)
+performLIMMA(..., contrasts = "all", protein_info = NULL, group_col = NULL)
 }
 \arguments{
-\item{...}{Two or more numeric data frames or matrices, or a single named
-list of cohorts. Columns are sample replicates. Rows must represent the
-same features in the same order. Name the arguments to set cohort names.
-Unnamed cohort arguments use the supplied variable names or expressions.}
+\item{...}{One \code{inputData} object, two or more numeric data frames or
+matrices, or a single named list of cohorts. Columns are sample replicates.
+With separate cohorts, rows must represent the same features in the same
+order. Name the arguments to set cohort names. Unnamed cohort arguments use
+the supplied variable names or expressions.}
 
 \item{contrasts}{\code{"all"} (default) for every pairwise contrast, a character
 vector of limma expressions such as \code{c("treated-control", "(treated+placebo)/2-control")},
 or a list of two-name vectors such as \code{list(c("control", "treated"))}.
-Pairs test the second cohort minus the first. Expressions use cohort
-names converted with \code{make.names(..., unique = TRUE)}.
+Pairs use the original group labels and test the second cohort minus the
+first. Expressions use group labels converted with
+\code{make.names(..., unique = TRUE)}.
 Name the vector or list to set custom output labels.}
 
 \item{protein_info}{Optional atomic vector or data frame with one value or
 row per protein, in the same order as the cohort rows. A vector becomes a
 column named \code{protein_info}. Data frame column names must be non-empty,
-unique, and distinct from the sample and contrast column names.}
+unique, and distinct from the sample and contrast column names. For
+\code{inputData}, defaults to the annotations in \code{character_df} when omitted.}
+
+\item{group_col}{For \code{inputData}, the grouping column in \code{sample_mapping}.
+Defaults to \code{Group}, then \code{Condition} if present.}
 }
 \value{
 A list with \code{data} (protein information columns, if supplied,
-followed by the original sample columns in input row order and
+followed by sample columns in mapping order for \code{inputData} or cohort order
+for separate cohorts, and
 \verb{log2fc_<contrast>}, \verb{<contrast>_raw_pvalue}, and \verb{<contrast>_pvalue}),
 \code{cohort_columns} (the sample columns for each cohort), \code{contrasts}
 (the numeric contrast weights with the original cohort names as rows),
@@ -47,4 +54,9 @@ control <- data.frame(c1 = c(2, 5), c2 = c(3, 6), c3 = c(4, 6))
 treated <- data.frame(t1 = c(5, 6), t2 = c(7, 6), t3 = c(6, 7))
 result <- performLIMMA(control, treated, contrasts = "treated-control")
 result$data
+
+abundance <- cbind(control, treated)
+mapping <- data.frame(Sample = names(abundance), Group = rep(c("control", "treated"), each = 3))
+data <- inputData(abundance, mapping, character(0))
+performLIMMA(data, contrasts = "treated-control")
 }

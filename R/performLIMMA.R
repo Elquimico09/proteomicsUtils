@@ -3,22 +3,28 @@
 #' Fits one linear model per feature to log2-scale abundance data and uses
 #' limma's empirical Bayes moderation to test the requested contrasts.
 #'
-#' @param ... Two or more numeric data frames or matrices, or a single named
-#'   list of cohorts. Columns are sample replicates. Rows must represent the
-#'   same features in the same order. Name the arguments to set cohort names.
-#'   Unnamed cohort arguments use the supplied variable names or expressions.
+#' @param ... One `inputData` object, two or more numeric data frames or
+#'   matrices, or a single named list of cohorts. Columns are sample replicates.
+#'   With separate cohorts, rows must represent the same features in the same
+#'   order. Name the arguments to set cohort names. Unnamed cohort arguments use
+#'   the supplied variable names or expressions.
 #' @param contrasts `"all"` (default) for every pairwise contrast, a character
 #'   vector of limma expressions such as `c("treated-control", "(treated+placebo)/2-control")`,
 #'   or a list of two-name vectors such as `list(c("control", "treated"))`.
-#'   Pairs test the second cohort minus the first. Expressions use cohort
-#'   names converted with `make.names(..., unique = TRUE)`.
+#'   Pairs use the original group labels and test the second cohort minus the
+#'   first. Expressions use group labels converted with
+#'   `make.names(..., unique = TRUE)`.
 #'   Name the vector or list to set custom output labels.
 #' @param protein_info Optional atomic vector or data frame with one value or
 #'   row per protein, in the same order as the cohort rows. A vector becomes a
 #'   column named `protein_info`. Data frame column names must be non-empty,
-#'   unique, and distinct from the sample and contrast column names.
+#'   unique, and distinct from the sample and contrast column names. For
+#'   `inputData`, defaults to the annotations in `character_df` when omitted.
+#' @param group_col For `inputData`, the grouping column in `sample_mapping`.
+#'   Defaults to `Group`, then `Condition` if present.
 #' @return A list with `data` (protein information columns, if supplied,
-#'   followed by the original sample columns in input row order and
+#'   followed by sample columns in mapping order for `inputData` or cohort order
+#'   for separate cohorts, and
 #'   `log2fc_<contrast>`, `<contrast>_raw_pvalue`, and `<contrast>_pvalue`),
 #'   `cohort_columns` (the sample columns for each cohort), `contrasts`
 #'   (the numeric contrast weights with the original cohort names as rows),
@@ -36,21 +42,49 @@
 #' treated <- data.frame(t1 = c(5, 6), t2 = c(7, 6), t3 = c(6, 7))
 #' result <- performLIMMA(control, treated, contrasts = "treated-control")
 #' result$data
-performLIMMA <- function(..., contrasts = "all", protein_info = NULL) {
-  cohorts <- resolve_cohort_arguments(list(...), as.list(substitute(list(...)))[-1L])
-  if (length(cohorts) < 2L) {
-    stop("performLIMMA requires at least two cohorts")
+#'
+#' abundance <- cbind(control, treated)
+#' mapping <- data.frame(Sample = names(abundance), Group = rep(c("control", "treated"), each = 3))
+#' data <- inputData(abundance, mapping, character(0))
+#' performLIMMA(data, contrasts = "treated-control")
+performLIMMA <- function(..., contrasts = "all", protein_info = NULL, group_col = NULL) {
+  args <- list(...)
+  if (length(args) == 1L && inherits(args[[1L]], "inputData")) {
+    data <- args[[1L]]
+    samples <- data$numeric_df
+    sample_groups <- input_data_sample_groups(data, names(samples), group_col)
+    if (is.null(sample_groups)) {
+      stop("Supply a 'Group' or 'Condition' column in sample_mapping, or set `group_col`.")
+    }
+    group_names <- unique(sample_groups)
+    if (length(group_names) < 2L) {
+      stop("performLIMMA requires at least two cohorts")
+    }
+    group <- factor(sample_groups, levels = group_names)
+    result <- list(data = samples, cohort_columns = split(names(samples), group))
+    if (missing(protein_info) && ncol(data$character_df) > 0L) {
+      protein_info <- data$character_df
+    }
+  } else {
+    if (!is.null(group_col)) {
+      stop("`group_col` requires a single inputData object.")
+    }
+    cohorts <- resolve_cohort_arguments(args, as.list(substitute(list(...)))[-1L])
+    if (length(cohorts) < 2L) {
+      stop("performLIMMA requires at least two cohorts")
+    }
+    validate_cohorts(cohorts)
+    result <- bind_cohort_data(cohorts)
+    group_names <- names(cohorts)
+    group <- factor(rep(group_names, lengths(result$cohort_columns)), levels = group_names)
   }
-  validate_cohorts(cohorts)
-  result <- bind_cohort_data(cohorts)
+
   if (!nrow(result$data)) {
     stop("Cohorts must contain at least one feature row")
   }
   abundances <- as_abundance_matrix(result$data)
 
-  group_names <- names(cohorts)
   coefficient_names <- make.names(group_names, unique = TRUE)
-  group <- factor(rep(group_names, lengths(result$cohort_columns)), levels = group_names)
   design <- stats::model.matrix(~ 0 + group)
   colnames(design) <- coefficient_names
   weights <- limma_contrast_weights(contrasts, group_names, coefficient_names)
