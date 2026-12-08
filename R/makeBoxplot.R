@@ -26,6 +26,9 @@
 #' @param id For LIMMA or ANOVA input, the value that identifies a single row in
 #'   `id_col`. The column name and ID can also be passed as the second and
 #'   third positional arguments.
+#' @param brackets_outside Logical. Draw significance brackets above the
+#'   y-axis limits (default `TRUE`). Use `FALSE` to include them within the
+#'   panel and extend the y-axis.
 #' @return A ggplot2 object containing the boxplot.
 #' @export
 #' @examples
@@ -38,7 +41,8 @@
 #' # pvalue_df <- data.frame(Gene = "ACTB", control_vs_treated_pvalue = 0.004)
 #' # makeBoxplot(gene_long, pvalue_df, c("control", "treated"), "ACTB")
 makeBoxplot <- function(df, pvalue_df = NULL, cohort_labels = NULL, gene = NULL,
-                        tip_length = NULL, label_size = 5, id_col = NULL, id = NULL) {
+                        tip_length = NULL, label_size = 5, id_col = NULL, id = NULL,
+                        brackets_outside = TRUE) {
   if (is.list(df) && !is.data.frame(df)) {
     if (!is.data.frame(df$data) || !length(df$cohort_columns) || !is.data.frame(df$pvalue_df)) {
       stop("Supply a result from performLIMMA() or performANOVA() with data, cohort_columns, and pvalue_df.")
@@ -160,9 +164,19 @@ makeBoxplot <- function(df, pvalue_df = NULL, cohort_labels = NULL, gene = NULL,
   y_range <- max_y - min_y
   if (is.na(y_range) || y_range == 0) y_range <- 1
 
-  y_step <- max(0.08 * y_range, 0.25)
-  y_base <- max_y + (0.08 * y_range)
+  ymin <- min_y - 0.05 * y_range
+  ymax <- max_y + 0.05 * y_range
+  if (brackets_outside) {
+    panel_range <- ymax - ymin
+    y_step <- 0.08 * panel_range
+    y_base <- ymax + 0.03 * panel_range
+  } else {
+    y_step <- max(0.08 * y_range, 0.25)
+    y_base <- max_y + 0.08 * y_range
+    ymax <- max_y + y_step
+  }
 
+  pvalue_ann <- NULL
   if (length(sig_rows) > 0) {
     pvalue_ann <- do.call(rbind, sig_rows)
     if (is.null(tip_length)) {
@@ -170,13 +184,11 @@ makeBoxplot <- function(df, pvalue_df = NULL, cohort_labels = NULL, gene = NULL,
       pvalue_ann <- pvalue_ann[order(span), , drop = FALSE]
     }
     pvalue_ann$y.position <- y_base + (seq_len(nrow(pvalue_ann)) - 1) * y_step
-    ymax <- max(pvalue_ann$y.position) + y_step
-  } else {
-    pvalue_ann <- NULL
-    ymax <- max_y + y_step
+    if (!brackets_outside) {
+      ymax <- max(pvalue_ann$y.position) + y_step
+    }
   }
-
-  ymin <- min_y - (0.05 * y_range)
+  draw_outside <- brackets_outside && !is.null(pvalue_ann)
 
   p <- ggplot2::ggplot(df, ggplot2::aes(x = Treatment, y = Abundance)) +
     ggplot2::geom_boxplot(
@@ -192,14 +204,25 @@ makeBoxplot <- function(df, pvalue_df = NULL, cohort_labels = NULL, gene = NULL,
       color = "black",
       size = 1.5,
       width = 0.2,
+      height = if (brackets_outside) 0 else NULL,
       alpha = 0.75
     ) +
     ggprism::theme_prism(base_size = 8) +
     ggplot2::labs(title = gene, x = NULL, y = "Log2Abundance") +
     ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1, vjust = 1)) +
-    ggplot2::coord_cartesian(ylim = c(ymin, ymax)) +
+    ggplot2::coord_cartesian(ylim = c(ymin, ymax), clip = if (draw_outside) "off" else "on") +
     ggplot2::scale_y_continuous(expand = c(0, 0)) +
     ggplot2::theme(legend.position = "none")
+
+  if (draw_outside) {
+    # The title margin scales with the figure so taller panels leave more room.
+    bracket_height <- (max(pvalue_ann$y.position) - ymax) / panel_range
+    label_space <- min(0.3, 0.01 + 0.02 * max(label_size))
+    title_gap <- (bracket_height + label_space) / (1 + bracket_height)
+    p <- p + ggplot2::theme(plot.title = ggplot2::element_text(
+      margin = ggplot2::margin(b = title_gap, unit = "npc")
+    ))
+  }
 
   if (exists("colors", inherits = TRUE)) {
     color_values <- get("colors", inherits = TRUE)

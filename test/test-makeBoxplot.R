@@ -40,3 +40,19 @@ testthat::test_that("boxplot bracket legs follow cohort heights and clear lower 
   fixed <- proteomicsUtils::makeBoxplot(abundance, pvalues, cohorts, "ACTB", tip_length = 0.04)
   testthat::expect_length(fixed$layers, 3L)
 })
+
+testthat::test_that("outside brackets leave the abundance axis limits unchanged", {
+  cohorts <- c("high", "low")
+  abundance <- data.frame(Treatment = rep(cohorts, each = 3L), Abundance = c(7, 9, 10, 1, 2, 3))
+  pvalues <- data.frame(Gene = "ACTB", high_vs_low_pvalue = 0.004)
+  outside <- proteomicsUtils::makeBoxplot(abundance, pvalues, cohorts, "ACTB")
+  pvalues$high_vs_low_pvalue <- 1
+  unannotated <- proteomicsUtils::makeBoxplot(abundance, pvalues, cohorts, "ACTB")
+  pvalues$high_vs_low_pvalue <- 0.004
+  inside <- proteomicsUtils::makeBoxplot(abundance, pvalues, cohorts, "ACTB", brackets_outside = FALSE)
+
+  testthat::expect_identical(outside$coordinates$limits$y, unannotated$coordinates$limits$y)
+  testthat::expect_identical(outside$coordinates$clip, "off")
+  testthat::expect_true(max(ggplot2::layer_data(outside, i = 3L)$y) > outside$coordinates$limits$y[2L])
+  testthat::expect_true(max(ggplot2::layer_data(inside, i = 3L)$y) < inside$coordinates$limits$y[2L])
+})

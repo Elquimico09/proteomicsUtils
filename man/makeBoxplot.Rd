@@ -12,7 +12,8 @@ makeBoxplot(
   tip_length = NULL,
   label_size = 5,
   id_col = NULL,
-  id = NULL
+  id = NULL,
+  brackets_outside = TRUE
 )
 }
 \arguments{
@@ -44,6 +45,10 @@ tip lengths, or `0` for horizontal bars.}
 \item{id}{For LIMMA or ANOVA input, the value that identifies a single row in
 `id_col`. The column name and ID can also be passed as the second and
 third positional arguments.}
+
+\item{brackets_outside}{Logical. Draw significance brackets above the
+y-axis limits (default `TRUE`). Use `FALSE` to include them within the
+panel and extend the y-axis.}
 }
 \value{
 A ggplot2 object containing the boxplot.
