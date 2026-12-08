@@ -13,7 +13,8 @@ makeDotplot(
   label_size = 5,
   id_col = NULL,
   id = NULL,
-  brackets_outside = TRUE
+  brackets_outside = TRUE,
+  jitter = FALSE
 )
 }
 \arguments{
@@ -50,13 +51,15 @@ third positional arguments.}
 \item{brackets_outside}{Logical. Draw significance brackets above the
 y-axis limits (default `TRUE`). Use `FALSE` to include them within the
 panel and extend the y-axis.}
+
+\item{jitter}{Logical. Set to `TRUE` to spread dots horizontally within each
+cohort. Defaults to `FALSE`.}
 }
 \value{
 A ggplot2 object containing the dotplot.
 }
 \description{
-Plots one dot per sample at its observed abundance. Dots are spread
-horizontally within cohorts to reduce overlap. Adds significance brackets
+Plots one dot per sample at its observed abundance. Adds significance brackets
 for supplied pairwise p-values below 0.05. LIMMA and ANOVA result objects
 supply BH-adjusted p-values.
 }

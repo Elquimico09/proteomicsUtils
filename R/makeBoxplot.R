@@ -49,7 +49,8 @@ makeBoxplot <- function(df, pvalue_df = NULL, cohort_labels = NULL, gene = NULL,
 }
 
 make_abundance_plot <- function(df, pvalue_df, cohort_labels, gene, tip_length,
-                                label_size, id_col, id, brackets_outside, type) {
+                                label_size, id_col, id, brackets_outside, type,
+                                jitter = FALSE) {
   if (is.list(df) && !is.data.frame(df)) {
     if (!is.data.frame(df$data) || !length(df$cohort_columns) || !is.data.frame(df$pvalue_df)) {
       stop("Supply a result from performLIMMA() or performANOVA() with data, cohort_columns, and pvalue_df.")
@@ -115,6 +116,23 @@ make_abundance_plot <- function(df, pvalue_df, cohort_labels, gene, tip_length,
   min_y <- min(observations$Abundance)
   max_y <- max(observations$Abundance)
 
+  if (type == "bar") {
+    groups <- split(observations$Abundance, observations$Treatment, drop = TRUE)
+    bar_stats <- do.call(rbind, lapply(groups, ggplot2::mean_se))
+    bar_stats$Treatment <- factor(names(groups), levels = cohort_labels)
+
+    # Error bars can extend past the observations in small cohorts.
+    cohort_tops[names(groups)] <- pmax(cohort_tops[names(groups)], bar_stats$ymax, na.rm = TRUE)
+    min_y <- min(0, min_y, bar_stats$ymin, na.rm = TRUE)
+    max_y <- max(0, cohort_tops, na.rm = TRUE)
+  }
+
+  y_range <- max_y - min_y
+  if (is.na(y_range) || y_range == 0) y_range <- 1
+
+  ymin <- if (type == "bar" && min_y == 0) 0 else min_y - 0.05 * y_range
+  ymax <- max_y + 0.05 * y_range
+
   p <- ggplot2::ggplot(df, ggplot2::aes(x = Treatment, y = Abundance))
   if (type == "box") {
     p <- p + ggplot2::geom_boxplot(
@@ -122,15 +140,6 @@ make_abundance_plot <- function(df, pvalue_df, cohort_labels, gene, tip_length,
       color = "black", outlier.shape = NA
     )
   } else if (type == "bar") {
-    groups <- split(observations$Abundance, observations$Treatment, drop = TRUE)
-    bar_stats <- do.call(rbind, lapply(groups, ggplot2::mean_se))
-    bar_stats$Treatment <- factor(names(groups), levels = cohort_labels)
-
-    # Error bars can extend past the observations in small cohorts.
-    cohort_tops[names(groups)] <- pmax(cohort_tops[names(groups)], bar_stats$ymax, na.rm = TRUE)
-    min_y <- min(min_y, bar_stats$ymin, na.rm = TRUE)
-    max_y <- max(cohort_tops, na.rm = TRUE)
-
     p <- p + ggplot2::geom_col(
       data = bar_stats, mapping = ggplot2::aes(y = y, fill = Treatment),
       width = 0.6, alpha = 0.6, color = "black"
@@ -141,9 +150,10 @@ make_abundance_plot <- function(df, pvalue_df, cohort_labels, gene, tip_length,
   }
 
   if (type == "dot") {
-    p <- p + ggbeeswarm::geom_quasirandom(
+    position <- if (jitter) ggbeeswarm::position_quasirandom(width = 0.2) else "identity"
+    p <- p + ggplot2::geom_point(
       ggplot2::aes(fill = Treatment), data = observations, shape = 21, color = "black",
-      size = 1.5, width = 0.2, alpha = 0.75
+      size = 1.5, position = position, alpha = 0.75
     )
   } else {
     p <- p + ggplot2::geom_jitter(
@@ -153,11 +163,6 @@ make_abundance_plot <- function(df, pvalue_df, cohort_labels, gene, tip_length,
     )
   }
 
-  y_range <- max_y - min_y
-  if (is.na(y_range) || y_range == 0) y_range <- 1
-
-  ymin <- min_y - 0.05 * y_range
-  ymax <- max_y + 0.05 * y_range
   if (brackets_outside) {
     panel_range <- ymax - ymin
     y_step <- 0.08 * panel_range

@@ -1,8 +1,9 @@
 #' Make Barplot
 #'
 #' Plots each cohort's mean abundance with standard error bars and individual
-#' sample points. Adds significance brackets for supplied pairwise p-values
-#' below 0.05. LIMMA and ANOVA result objects supply BH-adjusted p-values.
+#' sample points. Bars start at zero and extend toward each cohort mean.
+#' Adds significance brackets for supplied pairwise p-values below 0.05.
+#' LIMMA and ANOVA result objects supply BH-adjusted p-values.
 #'
 #' @inheritParams makeBoxplot
 #' @return A ggplot2 object containing the barplot.

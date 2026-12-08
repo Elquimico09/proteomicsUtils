@@ -10,7 +10,10 @@ testthat::test_that("barplots accept legacy Tukey data and retain their summary 
   brackets <- ggplot2::layer_data(plot, 4L)
   legs <- ggplot2::layer_data(plot, 5L)
 
-  testthat::expect_equal(bars$y, c(2, 7))
+  testthat::expect_equal(bars$ymax, c(2, 7))
+  testthat::expect_equal(bars$ymin, c(0, 0))
+  testthat::expect_equal(plot$coordinates$limits$y[1L], 0)
+  testthat::expect_identical(plot$coordinates$clip, "off")
   testthat::expect_equal(errors$ymax, c(2, 7) + c(1, 2) / sqrt(3))
   testthat::expect_identical(unique(brackets$label), "**")
   testthat::expect_true(min(brackets$y) > plot$coordinates$limits$y[2L])
@@ -20,6 +23,18 @@ testthat::test_that("barplots accept legacy Tukey data and retain their summary 
 
   legacy <- proteomicsUtils::makeBarplot3(abundance, pvalues, cohorts, "ACTB")
   testthat::expect_length(legacy$layers, 4L)
+})
+
+testthat::test_that("negative bar means extend down from zero", {
+  cohorts <- c("control", "treated")
+  abundance <- data.frame(Treatment = rep(cohorts, each = 3L),
+                          Abundance = c(-3, -2, -1, 5, 7, 9))
+  plot <- proteomicsUtils::makeBarplot(abundance, cohort_labels = cohorts)
+  bars <- ggplot2::layer_data(plot, 1L)
+
+  testthat::expect_equal(bars$ymin, c(-2, 0))
+  testthat::expect_equal(bars$ymax, c(0, 7))
+  testthat::expect_lt(plot$coordinates$limits$y[1L], min(abundance$Abundance))
 })
 
 testthat::test_that("barplots and dotplots accept LIMMA and ANOVA results", {
@@ -43,12 +58,17 @@ testthat::test_that("barplots and dotplots accept LIMMA and ANOVA results", {
   }
 })
 
-testthat::test_that("dotplots spread tied observations without changing their abundance", {
+testthat::test_that("dotplots spread tied observations only when jitter is enabled", {
   abundance <- data.frame(Treatment = "control", Abundance = c(3, 3, NA))
   plot <- proteomicsUtils::makeDotplot(abundance, cohort_labels = "control", gene = "ACTB")
   dots <- ggplot2::layer_data(plot, 1L)
+  jittered <- proteomicsUtils::makeDotplot(abundance, cohort_labels = "control",
+                                          gene = "ACTB", jitter = TRUE)
+  jittered_dots <- ggplot2::layer_data(jittered, 1L)
 
   testthat::expect_equal(dots$y, c(3, 3))
-  testthat::expect_length(unique(dots$x), 2L)
+  testthat::expect_equal(as.numeric(dots$x), c(1, 1))
+  testthat::expect_equal(jittered_dots$y, dots$y)
+  testthat::expect_length(unique(jittered_dots$x), 2L)
   testthat::expect_length(plot$layers, 1L)
 })
