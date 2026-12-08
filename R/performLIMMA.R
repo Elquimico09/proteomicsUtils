@@ -13,13 +13,22 @@
 #'   Pairs test the second cohort minus the first. Expressions use cohort
 #'   names converted with `make.names(..., unique = TRUE)`.
 #'   Name the vector or list to set custom output labels.
-#' @return A list with `data` (original sample columns in input row order plus
+#' @param protein_info Optional atomic vector or data frame with one value or
+#'   row per protein, in the same order as the cohort rows. A vector becomes a
+#'   column named `protein_info`. Data frame column names must be non-empty,
+#'   unique, and distinct from the sample and contrast column names.
+#' @return A list with `data` (protein information columns, if supplied,
+#'   followed by the original sample columns in input row order and
 #'   `log2fc_<contrast>`, `<contrast>_raw_pvalue`, and `<contrast>_pvalue`),
-#'   `cohort_columns` (the sample columns for each cohort), and `contrasts`
-#'   (the numeric contrast weights with the original cohort names as rows).
+#'   `cohort_columns` (the sample columns for each cohort), `contrasts`
+#'   (the numeric contrast weights with the original cohort names as rows),
+#'   and `pvalue_df` (a wide data frame for [makeBoxplot()]).
 #'   `<contrast>_pvalue` contains Benjamini-Hochberg adjusted p-values across
-#'   features within each contrast. Unnamed pairwise contrasts use the label
-#'   `<numerator>_vs_<denominator>`, which can be used by [makeBoxplot()].
+#'   features within each contrast. `pvalue_df` contains these adjusted values
+#'   for pairwise contrasts under `<numerator>_vs_<denominator>_pvalue`,
+#'   including when custom contrast labels are used in `data`. It uses the
+#'   `protein_info` vector or its `Gene` column as `Gene` when supplied, and
+#'   otherwise identifies proteins by the cohort row names.
 #' @md
 #' @export
 #' @examples
@@ -27,7 +36,7 @@
 #' treated <- data.frame(t1 = c(5, 6), t2 = c(7, 6), t3 = c(6, 7))
 #' result <- performLIMMA(control, treated, contrasts = "treated-control")
 #' result$data
-performLIMMA <- function(..., contrasts = "all") {
+performLIMMA <- function(..., contrasts = "all", protein_info = NULL) {
   cohorts <- resolve_cohort_arguments(list(...), as.list(substitute(list(...)))[-1L])
   if (length(cohorts) < 2L) {
     stop("performLIMMA requires at least two cohorts")
@@ -54,6 +63,29 @@ performLIMMA <- function(..., contrasts = "all") {
   if (anyDuplicated(c(names(result$data), output_names))) {
     stop("Contrast labels produce conflicting output column names")
   }
+  gene_ids <- NULL
+  if (!is.null(protein_info)) {
+    if (is.data.frame(protein_info)) {
+      gene_ids <- protein_info[["Gene"]]
+    } else {
+      if (!is.atomic(protein_info) || !is.null(dim(protein_info))) {
+        stop("protein_info must be a vector or data frame")
+      }
+      gene_ids <- unname(protein_info)
+      protein_info <- data.frame(protein_info = gene_ids)
+    }
+    if (nrow(protein_info) != nrow(result$data)) {
+      stop("protein_info must have one value or row per protein")
+    }
+    protein_columns <- names(protein_info)
+    if (anyNA(protein_columns) || any(!nzchar(protein_columns)) ||
+        anyDuplicated(c(protein_columns, names(result$data), output_names))) {
+      stop("protein_info column names must be non-empty, unique, and distinct from sample and contrast column names")
+    }
+    data_columns <- c(protein_columns, names(result$data))
+    result$data[protein_columns] <- protein_info
+    result$data <- result$data[data_columns]
+  }
 
   fit <- limma::lmFit(abundances, design)
   fit <- limma::eBayes(limma::contrasts.fit(fit, weights))
@@ -64,6 +96,15 @@ performLIMMA <- function(..., contrasts = "all") {
   }
   rownames(weights) <- group_names
   result$contrasts <- weights
+
+  pair_labels <- apply(weights, 2L, limma_pair_label, group_names = group_names)
+  pairwise <- !is.na(pair_labels) & !duplicated(pair_labels)
+  pvalue_df <- as.data.frame(result$data[adjusted_columns[pairwise]])
+  names(pvalue_df) <- sprintf("%s_pvalue", pair_labels[pairwise])
+  if (!is.null(gene_ids)) {
+    pvalue_df <- cbind(Gene = gene_ids, pvalue_df)
+  }
+  result$pvalue_df <- pvalue_df
   result
 }
 
@@ -123,16 +164,19 @@ limma_contrast_weights <- function(contrasts, group_names, coefficient_names) {
     stop("Every contrast must have finite weights and at least one non-zero weight")
   }
   for (j in which(!nzchar(labels))) {
-    contrast <- weights[, j]
-    if (identical(sort(unname(contrast[contrast != 0])), c(-1, 1))) {
-      labels[j] <- paste0(group_names[contrast == 1], "_vs_", group_names[contrast == -1])
-    } else {
-      labels[j] <- colnames(weights)[j]
-    }
+    pair_label <- limma_pair_label(weights[, j], group_names)
+    labels[j] <- if (is.na(pair_label)) colnames(weights)[j] else pair_label
   }
   if (anyDuplicated(labels)) {
     stop("Contrast labels must be unique. Supply names to distinguish the contrasts")
   }
   colnames(weights) <- labels
   weights
+}
+
+limma_pair_label <- function(contrast, group_names) {
+  if (identical(sort(unname(contrast[contrast != 0])), c(-1, 1))) {
+    return(paste0(group_names[contrast == 1], "_vs_", group_names[contrast == -1]))
+  }
+  NA_character_
 }

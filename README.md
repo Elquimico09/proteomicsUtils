@@ -136,12 +136,14 @@ Pass log2-scale abundance data with features in the same row order and replicate
 ```r
 result <- performLIMMA(
     control = control_data, treated = treated_data, placebo = placebo_data,
-    contrasts = c("treated-control", "treated-placebo")
+    contrasts = c("treated-control", "treated-placebo"),
+    protein_info = data.frame(Accession = protein_ids)
 )
 result$data[c("log2fc_treated_vs_control", "treated_vs_control_pvalue")]
+makeBoxplot(result, id_col = "Accession", id = protein_ids[1])
 ```
 
-Pairwise columns such as `treated_vs_control_pvalue` contain BH-adjusted p-values and can be passed to `makeBoxplot()` with gene IDs in `Gene` or the row names. Raw p-values are available in `treated_vs_control_raw_pvalue`.
+`makeBoxplot()` uses the sample abundances and BH-adjusted pairwise p-values from the LIMMA result. Choose an ID column from `protein_info` and a value that identifies one protein. Raw p-values are available in `result$data` in columns such as `treated_vs_control_raw_pvalue`.
 
 ## Available Functions
 

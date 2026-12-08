@@ -1,37 +1,79 @@
-# Function: makeBoxplot
-# Takes a long data frame for plotting and a wide data frame of pairwise p-values.
-#
-# Args:
-# @param df: dataframe containing the data
-# @param pvalue_df: data frame containing pairwise p-values
-# @param cohort_labels: vector containing cohort labels (plot order)
-# @param gene: gene name to plot
-#
-# Returns:
-# @return: ggplot2 object containing the boxplot
 #' Create Boxplot with Significant Pairwise Comparisons
 #' @title Make Boxplot
 #' @description
-#' Creates a boxplot for a specific gene and adds significance brackets for
-#' supplied pairwise p-values below 0.05.
-#' @param df A long-format dataframe with at least `Treatment` and `Abundance`
-#'   columns. If a `Gene` column is present, rows are filtered by `gene`.
-#' @param pvalue_df A wide data frame with one row per gene identified by its
-#'   `Gene` column or row name. Use numeric `<group1>_vs_<group2>_pvalue`
+#' Creates a boxplot for a gene or protein and adds significance brackets for
+#' pairwise p-values below 0.05. With a `performLIMMA()` result, the plot uses
+#' the original cohort order and BH-adjusted pairwise p-values.
+#' @param df A `performLIMMA()` result or a long-format data frame with at
+#'   least `Treatment` and `Abundance` columns. If the long-format data has a
+#'   `Gene` column, rows are filtered by `gene`.
+#' @param pvalue_df For long-format input, a wide data frame with one row per
+#'   gene identified by its `Gene` column or row name. Use numeric
+#'   `<group1>_vs_<group2>_pvalue`
 #'   columns for pairwise p-values. Existing `tukey_pvalue_<group1>_<group2>`
 #'   columns from `performANOVA()` or `perform2WayANOVA()` also work and take
 #'   precedence when both formats are supplied for a pair. Group names match
 #'   `cohort_labels` in either order. P-values are used as supplied.
-#' @param cohort_labels A character vector of cohort labels in plotting order.
-#' @param gene The gene name to plot.
+#' @param cohort_labels For long-format input, cohort labels in plotting order.
+#' @param gene For long-format input, the gene name to plot.
 #' @param tip_length Numeric tip length for significance brackets (default 0.0).
 #' @param label_size Numeric label size for significance annotations (default 5).
+#' @param id_col For LIMMA input, the name of a column supplied in
+#'   `protein_info`. Use `"protein_info"` if a vector was supplied.
+#' @param id For LIMMA input, the value that identifies a single row in
+#'   `id_col`. The column name and ID can also be passed as the second and
+#'   third positional arguments.
 #' @return A ggplot2 object containing the boxplot.
 #' @export
 #' @examples
+#' control <- data.frame(c1 = c(2, 5), c2 = c(3, 6), c3 = c(4, 6))
+#' treated <- data.frame(t1 = c(5, 6), t2 = c(7, 6), t3 = c(6, 7))
+#' proteins <- data.frame(Accession = c("P12345", "P67890"))
+#' result <- performLIMMA(control, treated, protein_info = proteins)
+#' makeBoxplot(result, id_col = "Accession", id = "P12345")
+#'
 #' # pvalue_df <- data.frame(Gene = "ACTB", control_vs_treated_pvalue = 0.004)
 #' # makeBoxplot(gene_long, pvalue_df, c("control", "treated"), "ACTB")
-makeBoxplot <- function(df, pvalue_df, cohort_labels, gene, tip_length = 0.0, label_size = 5) {
+makeBoxplot <- function(df, pvalue_df = NULL, cohort_labels = NULL, gene = NULL,
+                        tip_length = 0.0, label_size = 5, id_col = NULL, id = NULL) {
+  if (is.list(df) && !is.data.frame(df)) {
+    if (!is.data.frame(df$data) || !length(df$cohort_columns) || !is.data.frame(df$pvalue_df)) {
+      stop("Supply a result from performLIMMA() with data, cohort_columns, and pvalue_df.")
+    }
+    if (is.null(id_col)) id_col <- pvalue_df
+    if (is.null(id)) id <- cohort_labels
+
+    samples <- unlist(df$cohort_columns, use.names = FALSE)
+    # LIMMA places protein information before the first sample column.
+    first_sample <- match(samples[1L], names(df$data))
+    protein_columns <- names(df$data)[seq_len(first_sample - 1L)]
+    if (!is.character(id_col) || length(id_col) != 1L || !id_col %in% protein_columns) {
+      stop("`id_col` must name a column supplied in `protein_info` to performLIMMA().")
+    }
+    if (!is.atomic(id) || length(id) != 1L || anyNA(id)) {
+      stop("`id` must be a single non-missing value.")
+    }
+    ids <- df$data[[id_col]]
+    if (!is.atomic(ids) || !is.null(dim(ids))) {
+      stop("`id_col` must contain one ID per row.")
+    }
+    row <- which(ids == id)
+    if (length(row) != 1L) {
+      stop("`id` must match exactly one row in `", id_col, "`; found ", length(row), ".")
+    }
+
+    abundance <- unlist(df$data[row, samples, drop = FALSE], use.names = FALSE)
+    if (all(is.na(abundance))) {
+      stop("No abundance values available for the requested ID.")
+    }
+    cohort_labels <- names(df$cohort_columns)
+    gene <- as.character(id)
+    pvalue_df <- df$pvalue_df[row, , drop = FALSE]
+    pvalue_df$Gene <- gene
+    df <- data.frame(Treatment = rep(cohort_labels, lengths(df$cohort_columns)),
+                     Abundance = abundance)
+  }
+
   if (!all(c("Treatment", "Abundance") %in% names(df))) {
     stop("`df` must contain `Treatment` and `Abundance` columns.")
   }

@@ -4,7 +4,7 @@
 \alias{performLIMMA}
 \title{Fit Limma Models and Test Cohort Contrasts}
 \usage{
-performLIMMA(..., contrasts = "all")
+performLIMMA(..., contrasts = "all", protein_info = NULL)
 }
 \arguments{
 \item{...}{Two or more numeric data frames or matrices, or a single named
@@ -18,15 +18,25 @@ or a list of two-name vectors such as \code{list(c("control", "treated"))}.
 Pairs test the second cohort minus the first. Expressions use cohort
 names converted with \code{make.names(..., unique = TRUE)}.
 Name the vector or list to set custom output labels.}
+
+\item{protein_info}{Optional atomic vector or data frame with one value or
+row per protein, in the same order as the cohort rows. A vector becomes a
+column named \code{protein_info}. Data frame column names must be non-empty,
+unique, and distinct from the sample and contrast column names.}
 }
 \value{
-A list with \code{data} (original sample columns in input row order plus
+A list with \code{data} (protein information columns, if supplied,
+followed by the original sample columns in input row order and
 \verb{log2fc_<contrast>}, \verb{<contrast>_raw_pvalue}, and \verb{<contrast>_pvalue}),
-\code{cohort_columns} (the sample columns for each cohort), and \code{contrasts}
-(the numeric contrast weights with the original cohort names as rows).
+\code{cohort_columns} (the sample columns for each cohort), \code{contrasts}
+(the numeric contrast weights with the original cohort names as rows),
+and \code{pvalue_df} (a wide data frame for \code{\link[=makeBoxplot]{makeBoxplot()}}).
 \verb{<contrast>_pvalue} contains Benjamini-Hochberg adjusted p-values across
-features within each contrast. Unnamed pairwise contrasts use the label
-\verb{<numerator>_vs_<denominator>}, which can be used by \code{\link[=makeBoxplot]{makeBoxplot()}}.
+features within each contrast. \code{pvalue_df} contains these adjusted values
+for pairwise contrasts under \verb{<numerator>_vs_<denominator>_pvalue},
+including when custom contrast labels are used in \code{data}. It uses the
+\code{protein_info} vector or its \code{Gene} column as \code{Gene} when supplied, and
+otherwise identifies proteins by the cohort row names.
 }
 \description{
 Fits one linear model per feature to log2-scale abundance data and uses

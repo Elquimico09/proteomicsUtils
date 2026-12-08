@@ -6,43 +6,61 @@
 \usage{
 makeBoxplot(
   df,
-  pvalue_df,
-  cohort_labels,
-  gene,
-  tip_length = 0.04,
-  label_size = 5
+  pvalue_df = NULL,
+  cohort_labels = NULL,
+  gene = NULL,
+  tip_length = 0,
+  label_size = 5,
+  id_col = NULL,
+  id = NULL
 )
 }
 \arguments{
-\item{df}{A long-format dataframe with at least `Treatment` and `Abundance`
-columns. If a `Gene` column is present, rows are filtered by `gene`.}
+\item{df}{A `performLIMMA()` result or a long-format data frame with at
+least `Treatment` and `Abundance` columns. If the long-format data has a
+`Gene` column, rows are filtered by `gene`.}
 
-\item{pvalue_df}{A wide data frame with one row per gene identified by its
-`Gene` column or row name. Use numeric `<group1>_vs_<group2>_pvalue`
+\item{pvalue_df}{For long-format input, a wide data frame with one row per
+gene identified by its `Gene` column or row name. Use numeric
+`<group1>_vs_<group2>_pvalue`
 columns for pairwise p-values. Existing `tukey_pvalue_<group1>_<group2>`
 columns from `performANOVA()` or `perform2WayANOVA()` also work and take
 precedence when both formats are supplied for a pair. Group names match
 `cohort_labels` in either order. P-values are used as supplied.}
 
-\item{cohort_labels}{A character vector of cohort labels in plotting order.}
+\item{cohort_labels}{For long-format input, cohort labels in plotting order.}
 
-\item{gene}{The gene name to plot.}
+\item{gene}{For long-format input, the gene name to plot.}
 
-\item{tip_length}{Numeric tip length for significance brackets (default 0.04).}
+\item{tip_length}{Numeric tip length for significance brackets (default 0.0).}
 
 \item{label_size}{Numeric label size for significance annotations (default 5).}
+
+\item{id_col}{For LIMMA input, the name of a column supplied in
+`protein_info`. Use `"protein_info"` if a vector was supplied.}
+
+\item{id}{For LIMMA input, the value that identifies a single row in
+`id_col`. The column name and ID can also be passed as the second and
+third positional arguments.}
 }
 \value{
 A ggplot2 object containing the boxplot.
 }
 \description{
-Creates a boxplot for a specific gene and adds significance brackets for
-supplied pairwise p-values below 0.05.
+Creates a boxplot for a gene or protein and adds significance brackets for
+pairwise p-values below 0.05. With a `performLIMMA()` result, the plot uses
+the original cohort order and BH-adjusted pairwise p-values.
 }
 \details{
 Create Boxplot with Significant Pairwise Comparisons
 }
 \examples{
+control <- data.frame(c1 = c(2, 5), c2 = c(3, 6), c3 = c(4, 6))
+treated <- data.frame(t1 = c(5, 6), t2 = c(7, 6), t3 = c(6, 7))
+proteins <- data.frame(Accession = c("P12345", "P67890"))
+result <- performLIMMA(control, treated, protein_info = proteins)
+makeBoxplot(result, id_col = "Accession", id = "P12345")
+
 # pvalue_df <- data.frame(Gene = "ACTB", control_vs_treated_pvalue = 0.004)
 # makeBoxplot(gene_long, pvalue_df, c("control", "treated"), "ACTB")
 }
