@@ -35,7 +35,7 @@ plot_ordination_scores <- function(scores, components, axis_labels, title) {
   plot <- ggplot(scores, aes(x = !!as.name(components[1L]), y = !!as.name(components[2L]),
                               fill = Sample, colour = Sample)) +
     ggplot2::geom_point(shape = 21, color = "black", size = 4) +
-    ggprism::theme_prism(base_size = 18) +
+    ggprism::theme_prism(base_size = 14) +
     theme(legend.position = "bottom",
           legend.title = ggplot2::element_blank(),
           legend.text = element_text(size = 18, face = "bold"),
