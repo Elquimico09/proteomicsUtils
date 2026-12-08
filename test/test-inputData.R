@@ -134,11 +134,16 @@ testthat::test_that("testNormality groups mapped samples using metadata", {
   testthat::expect_identical(legacy$group_results, result$group_results[c("control", "treated")])
 })
 
-testthat::test_that("testNormality handles ungrouped inputData with too few samples", {
-  input <- proteomicsUtils::inputData(data.frame(s1 = 1, s2 = 2),
-                                    data.frame(Sample = c("s1", "s2")), character(0))
-  result <- suppressMessages(proteomicsUtils::testNormality(input))
-  testthat::expect_identical(names(result$group_results), "All samples")
+testthat::test_that("testNormality requires groups and checks replicate counts within each group", {
+  values <- data.frame(s1 = 1, s2 = 2, s3 = 3, s4 = 4)
+  mapping <- data.frame(Sample = names(values), Treatment = c("a", "b", "a", "b"))
+  input <- proteomicsUtils::inputData(values, mapping, character(0))
+
+  testthat::expect_error(proteomicsUtils::testNormality(input), "group_col")
+  result <- suppressMessages(proteomicsUtils::testNormality(input, group_col = "Treatment"))
+  testthat::expect_identical(names(result$group_results), c("a", "b"))
+  testthat::expect_equal(vapply(result$group_results, function(group) group$valid_tests, numeric(1)),
+                         c(a = 0, b = 0))
   testthat::expect_identical(result$recommendation, "UNDETERMINED")
   testthat::expect_true(is.na(result$overall_normal_proportion))
 })

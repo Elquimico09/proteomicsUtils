@@ -18,7 +18,7 @@ parametric tests (default 0.8).}
 
 \item{group_col}{For an \code{inputData} object, the name of a grouping column
 in \code{sample_mapping}. Defaults to \code{Group}, then \code{Condition}
-if available. With neither column, all samples are tested as one cohort.}
+if available. Specify \code{group_col} if the grouping column has another name.}
 }
 \value{
 Invisibly returns a list containing:
@@ -31,8 +31,8 @@ Invisibly returns a list containing:
   - threshold: the threshold used for recommendation
 }
 \description{
-Tests whether data is normally distributed across rows (e.g., proteins, genes) using
-the Shapiro-Wilk test. Helps decide whether to use parametric (t-test, ANOVA) or
+Runs a Shapiro-Wilk test for each row (e.g., protein or gene) within each
+cohort. Helps decide whether to use parametric (t-test, ANOVA) or
 non-parametric (Mann-Whitney, Kruskal-Wallis) statistical tests. Provides a
 recommendation based on the proportion of rows passing the normality test.
 }

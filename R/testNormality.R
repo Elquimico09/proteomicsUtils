@@ -1,7 +1,7 @@
 #' Test Normality of Data Distribution
 #'
-#' Tests whether data is normally distributed across rows (e.g., proteins, genes) using
-#' the Shapiro-Wilk test. Helps decide whether to use parametric (t-test, ANOVA) or
+#' Runs a Shapiro-Wilk test for each row (e.g., protein or gene) within each
+#' cohort. Helps decide whether to use parametric (t-test, ANOVA) or
 #' non-parametric (Mann-Whitney, Kruskal-Wallis) statistical tests. Provides a
 #' recommendation based on the proportion of rows passing the normality test.
 #'
@@ -13,7 +13,7 @@
 #'   parametric tests (default 0.8).
 #' @param group_col For an \code{inputData} object, the name of a grouping column
 #'   in \code{sample_mapping}. Defaults to \code{Group}, then \code{Condition}
-#'   if available. With neither column, all samples are tested as one cohort.
+#'   if available. Specify \code{group_col} if the grouping column has another name.
 #'
 #' @return Invisibly returns a list containing:
 #'   - group_results: detailed statistics for each group (total_rows, valid_tests,
@@ -42,11 +42,11 @@ testNormality <- function(..., alpha = 0.05, threshold = 0.8, group_col = NULL) 
     samples <- data$numeric_df
     groups <- input_data_sample_groups(data, names(samples), group_col)
     if (is.null(groups)) {
-      df_list <- list("All samples" = samples)
-    } else {
-      sample_columns <- split(names(samples), factor(groups, levels = unique(groups)))
-      df_list <- lapply(sample_columns, function(columns) samples[, columns, drop = FALSE])
+      stop("To test normality by group, supply a 'Group' or 'Condition' column in sample_mapping, ",
+           "or set `group_col`.")
     }
+    sample_columns <- split(names(samples), factor(groups, levels = unique(groups)))
+    df_list <- lapply(sample_columns, function(columns) samples[, columns, drop = FALSE])
   } else {
     if (!is.null(group_col)) {
       stop("`group_col` requires a single inputData object.")
