@@ -76,7 +76,7 @@ visualizeDist <- function(data, log_transform = TRUE, sample_cols = NULL, group_
     geom_violin(trim = FALSE, scale = "width", alpha = 0.7) +
     geom_boxplot(width = 0.1, fill = "white", outlier.size = 0.5) +
     labs(x = "Sample", y = y_label, title = "Sample Intensity Distribution") +
-    theme_minimal() +
+    ggprism::theme_prism(base_size = 14) +
     theme(axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5, size = 6),
           legend.position = "top")
   if (is.null(groups)) {

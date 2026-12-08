@@ -84,7 +84,7 @@ visualizeMissingDist <- function(data, sample_cols = NULL, log_transform = TRUE,
     ggplot2::scale_colour_manual(values = stats::setNames(c("#0072B2", "#D55E00"), group_labels),
                                  aesthetics = c("colour", "fill")) +
     ggplot2::labs(x = x_label, y = "Density", colour = NULL, caption = caption) +
-    ggplot2::theme_minimal() +
+    ggprism::theme_prism(base_size = 14) +
     ggplot2::theme(legend.position = "top")
 
   if (any(!singleton)) {
