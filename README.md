@@ -129,6 +129,8 @@ result$data
 
 Use `comparisons = "all"` for all pairs or `comparisons = NULL` for the ANOVA alone. Tukey p-values are adjusted across all cohorts in the model.
 
+Use `contrasts` for the same syntax and result format as `performLIMMA()`, including named expressions such as `c(treatment = "treated-control", pooled = "(treated+placebo)/2-control")`. ANOVA contrast p-values use the pooled residual variance and are BH-adjusted across proteins. Supply `protein_info` to use the result directly with `makeBoxplot(result, id_col = "Accession", id = protein_ids[1])`.
+
 ### Limma with selected contrasts
 
 Pass log2-scale abundance data with features in the same row order and replicates in columns.

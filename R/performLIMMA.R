@@ -55,10 +55,16 @@ performLIMMA <- function(..., contrasts = "all", protein_info = NULL) {
   colnames(design) <- coefficient_names
   weights <- limma_contrast_weights(contrasts, group_names, coefficient_names)
 
+  fit <- limma::lmFit(abundances, design)
+  fit <- limma::eBayes(limma::contrasts.fit(fit, weights))
+  add_contrast_results(result, weights, fit$coefficients, fit$p.value, protein_info)
+}
+
+add_contrast_results <- function(result, weights, log2fc, raw_pvalues, protein_info) {
   labels <- colnames(weights)
-  logfc_columns <- paste0("log2fc_", labels)
-  raw_columns <- paste0(labels, "_raw_pvalue")
-  adjusted_columns <- paste0(labels, "_pvalue")
+  logfc_columns <- sprintf("log2fc_%s", labels)
+  raw_columns <- sprintf("%s_raw_pvalue", labels)
+  adjusted_columns <- sprintf("%s_pvalue", labels)
   output_names <- c(logfc_columns, raw_columns, adjusted_columns)
   if (anyDuplicated(c(names(result$data), output_names))) {
     stop("Contrast labels produce conflicting output column names")
@@ -87,17 +93,18 @@ performLIMMA <- function(..., contrasts = "all", protein_info = NULL) {
     result$data <- result$data[data_columns]
   }
 
-  fit <- limma::lmFit(abundances, design)
-  fit <- limma::eBayes(limma::contrasts.fit(fit, weights))
   for (j in seq_along(labels)) {
-    result$data[[logfc_columns[j]]] <- fit$coefficients[, j]
-    result$data[[raw_columns[j]]] <- fit$p.value[, j]
-    result$data[[adjusted_columns[j]]] <- stats::p.adjust(fit$p.value[, j], method = "BH")
+    result$data[[logfc_columns[j]]] <- log2fc[, j]
+    result$data[[raw_columns[j]]] <- raw_pvalues[, j]
+    result$data[[adjusted_columns[j]]] <- stats::p.adjust(raw_pvalues[, j], method = "BH")
   }
+  group_names <- names(result$cohort_columns)
   rownames(weights) <- group_names
   result$contrasts <- weights
 
-  pair_labels <- apply(weights, 2L, limma_pair_label, group_names = group_names)
+  pair_labels <- vapply(seq_along(labels), function(j) {
+    limma_pair_label(weights[, j], group_names)
+  }, character(1L))
   pairwise <- !is.na(pair_labels) & !duplicated(pair_labels)
   pvalue_df <- as.data.frame(result$data[adjusted_columns[pairwise]])
   names(pvalue_df) <- sprintf("%s_pvalue", pair_labels[pairwise])

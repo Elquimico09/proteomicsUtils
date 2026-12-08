@@ -4,7 +4,13 @@
 \alias{performANOVA}
 \title{Perform One-Way ANOVA on Multiple Cohorts}
 \usage{
-performANOVA(..., comparisons = "all", log_scale = TRUE)
+performANOVA(
+  ...,
+  comparisons = "all",
+  log_scale = TRUE,
+  contrasts = "all",
+  protein_info = NULL
+)
 }
 \arguments{
 \item{...}{Numeric data frames or matrices, one per cohort, or a single
@@ -17,18 +23,32 @@ of two-name vectors for selected pairs, or \code{NULL} to run ANOVA alone.
 For one pair you can also supply a single two-name vector. Tukey p-values
 are adjusted across all fitted cohorts. Pairs can be requested in either
 order. Output names and fold-change directions follow the input cohort
-order.}
+order.
+When \code{contrasts} is supplied, Tukey columns are added only if
+\code{comparisons} is also supplied.}
 
 \item{log_scale}{Logical. For log2 input (default), fold change and log2
 fold change are both the second cohort mean minus the first. For linear
 input, fold change is the second mean divided by the first, and log2 fold
-change is the log2 of that ratio.}
+change is the log2 of that ratio. With linear input, contrast log2 fold
+changes apply the contrast weights to the log2 cohort means. Cohort
+means with nonzero weights must be positive to calculate this effect.}
+
+\item{contrasts}{\code{"all"}, a character vector of expressions, or a list of
+two-name vectors, using the same syntax and labels as \code{\link[=performLIMMA]{performLIMMA()}}.
+If omitted, test the pairs selected by \code{comparisons}.}
+
+\item{protein_info}{Optional vector or data frame with one value or row per
+protein in cohort row order, as in \code{\link[=performLIMMA]{performLIMMA()}}.}
 }
 \value{
-A list with \code{data}, the combined replicate columns and
-\code{anova_pvalue}, plus \code{tukey_pvalue_X_Y}, \code{foldchange_X_Y}, and
-\code{log2fc_X_Y} for each selected pair. \code{cohort_columns} maps each cohort
-to its replicate columns in \code{data}.
+A list with \code{data}, \code{cohort_columns}, \code{contrasts}, and \code{pvalue_df},
+as in \code{\link[=performLIMMA]{performLIMMA()}}. \code{data} also contains \code{anova_pvalue} and any
+requested Tukey columns \code{tukey_pvalue_X_Y}, \code{foldchange_X_Y}, and
+\code{log2fc_X_Y}. Each contrast uses a two-sided t test with the pooled ANOVA
+residual variance on the input scale. Contrast p-values are adjusted
+across proteins with Benjamini-Hochberg. \code{pvalue_df} contains adjusted
+pairwise contrast p-values for \code{\link[=makeBoxplot]{makeBoxplot()}}.
 }
 \description{
 Fits a one-way ANOVA for each feature across three to seven cohorts. Each
@@ -40,7 +60,6 @@ control <- data.frame(c1 = 1, c2 = 2, c3 = 4)
 treated <- data.frame(t1 = 3, t2 = 5, t3 = 6)
 placebo <- data.frame(p1 = 2, p2 = 2, p3 = 3)
 result <- performANOVA(control, treated, placebo,
-                       comparisons = list(c("control", "treated"),
-                                          c("control", "placebo")))
+                       contrasts = c("treated-control", pooled = "(treated+placebo)/2-control"))
 result$data
 }

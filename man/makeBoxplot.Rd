@@ -9,15 +9,15 @@ makeBoxplot(
   pvalue_df = NULL,
   cohort_labels = NULL,
   gene = NULL,
-  tip_length = 0,
+  tip_length = NULL,
   label_size = 5,
   id_col = NULL,
   id = NULL
 )
 }
 \arguments{
-\item{df}{A `performLIMMA()` result or a long-format data frame with at
-least `Treatment` and `Abundance` columns. If the long-format data has a
+\item{df}{A `performLIMMA()` or `performANOVA()` result, or a long-format
+data frame with at least `Treatment` and `Abundance` columns. If it has a
 `Gene` column, rows are filtered by `gene`.}
 
 \item{pvalue_df}{For long-format input, a wide data frame with one row per
@@ -32,14 +32,16 @@ precedence when both formats are supplied for a pair. Group names match
 
 \item{gene}{For long-format input, the gene name to plot.}
 
-\item{tip_length}{Numeric tip length for significance brackets (default 0.0).}
+\item{tip_length}{`NULL` (default) draws each bracket leg down toward the
+highest plotted value in its cohort. Supply a numeric value for fixed
+tip lengths, or `0` for horizontal bars.}
 
 \item{label_size}{Numeric label size for significance annotations (default 5).}
 
-\item{id_col}{For LIMMA input, the name of a column supplied in
+\item{id_col}{For LIMMA or ANOVA input, the name of a column supplied in
 `protein_info`. Use `"protein_info"` if a vector was supplied.}
 
-\item{id}{For LIMMA input, the value that identifies a single row in
+\item{id}{For LIMMA or ANOVA input, the value that identifies a single row in
 `id_col`. The column name and ID can also be passed as the second and
 third positional arguments.}
 }
@@ -48,8 +50,9 @@ A ggplot2 object containing the boxplot.
 }
 \description{
 Creates a boxplot for a gene or protein and adds significance brackets for
-pairwise p-values below 0.05. With a `performLIMMA()` result, the plot uses
-the original cohort order and BH-adjusted pairwise p-values.
+pairwise p-values below 0.05. With a `performLIMMA()` or `performANOVA()`
+result, the plot uses the original cohort order and BH-adjusted pairwise
+p-values.
 }
 \details{
 Create Boxplot with Significant Pairwise Comparisons

@@ -55,6 +55,9 @@ testthat::test_that("ANOVA alone and linear-scale fold changes work with named a
   testthat::expect_equal(result$data$anova_pvalue, anova_only$data$anova_pvalue)
   testthat::expect_equal(result$data$foldchange_C_T, ratio)
   testthat::expect_equal(result$data$log2fc_C_T, log2(ratio))
+  testthat::expect_equal(result$data$log2fc_T_vs_C, log2(ratio))
+  testthat::expect_equal(dim(anova_only$contrasts), c(3L, 0L))
+  testthat::expect_equal(dim(anova_only$pvalue_df), c(1L, 0L))
 })
 
 testthat::test_that("insufficient replicates and invalid comparisons are handled", {
@@ -65,11 +68,72 @@ testthat::test_that("insufficient replicates and invalid comparisons are handled
   testthat::expect_equal(result$data$anova_pvalue, 1)
   testthat::expect_equal(result$data$tukey_pvalue_control_treatment, 1)
   testthat::expect_equal(result$data$log2fc_control_treatment, 0)
+  testthat::expect_equal(result$data$log2fc_treatment_vs_control, 0)
+  testthat::expect_equal(result$data$treatment_vs_control_raw_pvalue, 1)
+  testthat::expect_equal(result$data$treatment_vs_control_pvalue, 1)
   testthat::expect_error(proteomicsUtils::performANOVA(inputs, comparisons = c("control", "unknown")),
                          "Unknown cohort")
   testthat::expect_error(proteomicsUtils::performANOVA(inputs[1:2]), "3 to 7 cohorts")
   inputs$control <- rbind(inputs$control, inputs$control)
   testthat::expect_error(proteomicsUtils::performANOVA(inputs), "same number of rows")
+})
+
+testthat::test_that("ANOVA tests LIMMA-style contrasts with the pooled residual variance", {
+  inputs <- anova_inputs[1:3]
+  inputs$control <- rbind(c(2, 3, 2, 3), inputs$control[1L, , drop = FALSE])
+  inputs$treatment <- rbind(c(8, 9, 10), inputs$treatment[1L, , drop = FALSE])
+  inputs[[3L]] <- rbind(c(4, 5, 6, 7), inputs[[3L]][1L, , drop = FALSE])
+  inputs <- lapply(inputs, function(x) {
+    rownames(x) <- c("P2", "P1")
+    x
+  })
+  contrasts <- c(effect = "treatment-control", pooled = "(treatment+treatment.high)/2-control")
+  protein_info <- data.frame(Accession = c("P2", "P1"), Gene = c("ACTB", "TP53"))
+  result <- proteomicsUtils::performANOVA(inputs, contrasts = contrasts, protein_info = protein_info)
+  limma <- proteomicsUtils::performLIMMA(inputs, contrasts = contrasts, protein_info = protein_info)
+  testthat::expect_identical(names(result), names(limma))
+  testthat::expect_identical(result$contrasts, limma$contrasts)
+  testthat::expect_identical(result$data[names(protein_info)], limma$data[names(protein_info)])
+  testthat::expect_false(any(startsWith(names(result$data), "tukey_pvalue_")))
+
+  group <- factor(rep(names(inputs), vapply(inputs, ncol, integer(1L))), levels = names(inputs))
+  fits <- lapply(seq_len(2L), function(i) {
+    values <- unlist(lapply(inputs, function(x) x[i, ]), use.names = FALSE)
+    stats::lm(values ~ 0 + group)
+  })
+  for (label in names(contrasts)) {
+    weights <- result$contrasts[, label]
+    estimate <- vapply(fits, function(fit) sum(weights * stats::coef(fit)), numeric(1L))
+    raw <- vapply(fits, function(fit) {
+      statistic <- sum(weights * stats::coef(fit)) / sqrt(drop(t(weights) %*% stats::vcov(fit) %*% weights))
+      2 * stats::pt(abs(statistic), stats::df.residual(fit), lower.tail = FALSE)
+    }, numeric(1L))
+    testthat::expect_equal(result$data[[paste0("log2fc_", label)]], estimate)
+    testthat::expect_equal(result$data[[paste0(label, "_raw_pvalue")]], raw)
+    testthat::expect_equal(result$data[[paste0(label, "_pvalue")]], stats::p.adjust(raw, "BH"))
+  }
+
+  testthat::expect_identical(result$pvalue_df$Gene, protein_info$Gene)
+  testthat::expect_identical(names(result$pvalue_df), c("Gene", "treatment_vs_control_pvalue"))
+  testthat::expect_identical(result$pvalue_df$treatment_vs_control_pvalue, result$data$effect_pvalue)
+  plot <- proteomicsUtils::makeBoxplot(result, "Accession", "P2")
+  brackets <- ggplot2::layer_data(plot, i = 3L)
+  testthat::expect_setequal(paste(brackets$xmin, brackets$xmax), "1 2")
+})
+
+testthat::test_that("ANOVA accepts named pairs and can also return requested Tukey results", {
+  inputs <- anova_inputs[1:3]
+  result <- proteomicsUtils::performANOVA(
+    inputs, contrasts = list(reverse = c("treatment", "control")),
+    comparisons = c("control", "treatment"), protein_info = "P1"
+  )
+  testthat::expect_equal(result$data$log2fc_reverse, -result$data$log2fc_control_treatment)
+  testthat::expect_identical(result$pvalue_df$Gene, "P1")
+  testthat::expect_identical(result$pvalue_df$control_vs_treatment_pvalue, result$data$reverse_pvalue)
+
+  all_pairs <- proteomicsUtils::performANOVA(inputs, contrasts = "all")
+  testthat::expect_identical(all_pairs$contrasts, proteomicsUtils::performANOVA(inputs)$contrasts)
+  testthat::expect_false(any(startsWith(names(all_pairs$data), "tukey_pvalue_")))
 })
 
 testthat::test_that("legacy one-way entry points retain their output formats", {

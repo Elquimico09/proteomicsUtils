@@ -14,14 +14,26 @@
 #'   are adjusted across all fitted cohorts. Pairs can be requested in either
 #'   order. Output names and fold-change directions follow the input cohort
 #'   order.
+#'   When `contrasts` is supplied, Tukey columns are added only if
+#'   `comparisons` is also supplied.
 #' @param log_scale Logical. For log2 input (default), fold change and log2
 #'   fold change are both the second cohort mean minus the first. For linear
 #'   input, fold change is the second mean divided by the first, and log2 fold
-#'   change is the log2 of that ratio.
-#' @return A list with `data`, the combined replicate columns and
-#'   `anova_pvalue`, plus `tukey_pvalue_X_Y`, `foldchange_X_Y`, and
-#'   `log2fc_X_Y` for each selected pair. `cohort_columns` maps each cohort
-#'   to its replicate columns in `data`.
+#'   change is the log2 of that ratio. With linear input, contrast log2 fold
+#'   changes apply the contrast weights to the log2 cohort means. Cohort
+#'   means with nonzero weights must be positive to calculate this effect.
+#' @param contrasts `"all"`, a character vector of expressions, or a list of
+#'   two-name vectors, using the same syntax and labels as [performLIMMA()].
+#'   If omitted, test the pairs selected by `comparisons`.
+#' @param protein_info Optional vector or data frame with one value or row per
+#'   protein in cohort row order, as in [performLIMMA()].
+#' @return A list with `data`, `cohort_columns`, `contrasts`, and `pvalue_df`,
+#'   as in [performLIMMA()]. `data` also contains `anova_pvalue` and any
+#'   requested Tukey columns `tukey_pvalue_X_Y`, `foldchange_X_Y`, and
+#'   `log2fc_X_Y`. Each contrast uses a two-sided t test with the pooled ANOVA
+#'   residual variance on the input scale. Contrast p-values are adjusted
+#'   across proteins with Benjamini-Hochberg. `pvalue_df` contains adjusted
+#'   pairwise contrast p-values for [makeBoxplot()].
 #' @md
 #' @export
 #' @examples
@@ -29,10 +41,10 @@
 #' treated <- data.frame(t1 = 3, t2 = 5, t3 = 6)
 #' placebo <- data.frame(p1 = 2, p2 = 2, p3 = 3)
 #' result <- performANOVA(control, treated, placebo,
-#'                        comparisons = list(c("control", "treated"),
-#'                                           c("control", "placebo")))
+#'                        contrasts = c("treated-control", pooled = "(treated+placebo)/2-control"))
 #' result$data
-performANOVA <- function(..., comparisons = "all", log_scale = TRUE) {
+performANOVA <- function(..., comparisons = "all", log_scale = TRUE,
+                         contrasts = "all", protein_info = NULL) {
   cohorts <- resolve_cohort_arguments(list(...), as.list(substitute(list(...)))[-1L])
   n_groups <- length(cohorts)
   if (n_groups < 3L || n_groups > 7L) {
@@ -40,13 +52,27 @@ performANOVA <- function(..., comparisons = "all", log_scale = TRUE) {
   }
   validate_cohorts(cohorts)
   group_names <- names(cohorts)
+  use_comparisons <- missing(contrasts)
+  if (!use_comparisons && missing(comparisons)) {
+    comparisons <- NULL
+  }
   pairs <- select_anova_pairs(group_names, comparisons)
   pair_names <- paste(group_names[pairs[1L, ]], group_names[pairs[2L, ]], sep = "_")
   if (ncol(pairs) && anyDuplicated(pair_names)) {
     stop("Cohort names produce ambiguous comparison columns")
   }
 
-  fits <- fit_anova_rows(cohorts, pairs, min_replicates = 3L, min_groups = n_groups)
+  if (use_comparisons) {
+    contrasts <- lapply(seq_len(ncol(pairs)), function(j) group_names[pairs[, j]])
+  }
+  weights <- if (length(contrasts) || !use_comparisons) {
+    limma_contrast_weights(contrasts, group_names, make.names(group_names, unique = TRUE))
+  } else {
+    matrix(numeric(), nrow = n_groups, ncol = 0L)
+  }
+
+  fits <- fit_anova_rows(cohorts, pairs, min_replicates = 3L, min_groups = n_groups,
+                         weights = weights)
   result <- bind_cohort_data(cohorts)
   data <- result$data
   data$anova_pvalue <- fits$pvalue
@@ -73,7 +99,17 @@ performANOVA <- function(..., comparisons = "all", log_scale = TRUE) {
   }
 
   result$data <- data
-  result
+  log2fc <- fits$estimates
+  if (!isTRUE(log_scale) && ncol(weights)) {
+    means <- fits$means[fits$tested, , drop = FALSE]
+    means[!is.na(means) & means <= 0] <- NA_real_
+    log_means <- log2(means)
+    for (j in seq_len(ncol(weights))) {
+      included <- weights[, j] != 0
+      log2fc[fits$tested, j] <- log_means[, included, drop = FALSE] %*% weights[included, j]
+    }
+  }
+  add_contrast_results(result, weights, log2fc, fits$raw_pvalues, protein_info)
 }
 
 resolve_cohort_arguments <- function(cohorts, expressions) {
@@ -144,13 +180,17 @@ select_anova_pairs <- function(group_names, comparisons) {
   unique(pairs, MARGIN = 2L)
 }
 
-fit_anova_rows <- function(cohorts, pairs, min_replicates, min_groups) {
+fit_anova_rows <- function(cohorts, pairs, min_replicates, min_groups,
+                           weights = matrix(numeric(), nrow = length(cohorts), ncol = 0L)) {
   n_rows <- nrow(cohorts[[1L]])
   n_pairs <- ncol(pairs)
+  n_contrasts <- ncol(weights)
   pvalue <- rep(1, n_rows)
   tested <- rep(FALSE, n_rows)
   tukey <- matrix(NA_real_, nrow = n_rows, ncol = n_pairs)
   means <- matrix(NA_real_, nrow = n_rows, ncol = length(cohorts))
+  estimates <- matrix(0, nrow = n_rows, ncol = n_contrasts)
+  raw_pvalues <- matrix(1, nrow = n_rows, ncol = n_contrasts)
   # Numeric factor levels keep contrasts unambiguous even for labels with hyphens.
   group <- factor(rep(seq_along(cohorts), vapply(cohorts, ncol, integer(1))))
   pair_keys <- if (n_pairs) {
@@ -159,7 +199,7 @@ fit_anova_rows <- function(cohorts, pairs, min_replicates, min_groups) {
 
   for (i in seq_len(n_rows)) {
     values <- lapply(cohorts, function(x) as.numeric(x[i, ]))
-    if (n_pairs) {
+    if (n_pairs || n_contrasts) {
       means[i, ] <- vapply(values, mean, numeric(1), na.rm = TRUE)
     }
     counts <- vapply(values, function(x) sum(!is.na(x)), integer(1))
@@ -175,6 +215,16 @@ fit_anova_rows <- function(cohorts, pairs, min_replicates, min_groups) {
     }
     pvalue[i] <- summary(fit)[[1L]][["Pr(>F)"]][1L]
     tested[i] <- !is.na(pvalue[i])
+    if (tested[i] && n_contrasts) {
+      estimate <- drop(means[i, , drop = FALSE] %*% weights)
+      residual_df <- stats::df.residual(fit)
+      mse <- stats::deviance(fit) / residual_df
+      standard_error <- sqrt(mse * colSums(weights^2 / counts))
+      statistic <- abs(estimate) / standard_error
+      statistic[estimate == 0 & standard_error == 0] <- 0
+      estimates[i, ] <- estimate
+      raw_pvalues[i, ] <- 2 * stats::pt(statistic, df = residual_df, lower.tail = FALSE)
+    }
     if (tested[i] && n_pairs) {
       contrasts <- tryCatch(stats::TukeyHSD(fit, "group")$group,
                             error = function(e) NULL)
@@ -183,7 +233,8 @@ fit_anova_rows <- function(cohorts, pairs, min_replicates, min_groups) {
       }
     }
   }
-  list(pvalue = pvalue, tested = tested, tukey = tukey, means = means)
+  list(pvalue = pvalue, tested = tested, tukey = tukey, means = means,
+       estimates = estimates, raw_pvalues = raw_pvalues)
 }
 
 #' Legacy Six-Cohort ANOVA

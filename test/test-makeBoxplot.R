@@ -23,3 +23,20 @@ testthat::test_that("makeBoxplot annotates supplied pairwise and Tukey p-values"
     c("1 2 **", "1 3 ***", "2 4 *")
   )
 })
+
+testthat::test_that("boxplot bracket legs follow cohort heights and clear lower brackets", {
+  cohorts <- c("high", "low", "mid")
+  abundance <- data.frame(Treatment = rep(cohorts, each = 3L),
+                          Abundance = c(7, 9, 10, 1, 2, 3, 5, 6, 7))
+  pvalues <- data.frame(Gene = "ACTB", high_vs_low_pvalue = 0.004, high_vs_mid_pvalue = 0.002)
+  plot <- proteomicsUtils::makeBoxplot(abundance, pvalues, cohorts, "ACTB")
+  legs <- ggplot2::layer_data(plot, i = 4L)
+  lower_top <- min(legs$yend)
+  lower_legs <- legs[legs$yend == lower_top, ]
+  testthat::expect_equal(as.numeric(lower_legs$x), c(1, 2))
+  testthat::expect_equal(lower_legs$y - c(10, 3), rep(0.025 * 9, 2L))
+  testthat::expect_true(legs$y[legs$x == 1 & legs$yend > lower_top] > lower_top)
+
+  fixed <- proteomicsUtils::makeBoxplot(abundance, pvalues, cohorts, "ACTB", tip_length = 0.04)
+  testthat::expect_length(fixed$layers, 3L)
+})
