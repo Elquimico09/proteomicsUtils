@@ -36,14 +36,15 @@ plot_ordination_scores <- function(scores, components, axis_labels, title) {
                               fill = Sample, colour = Sample)) +
     ggplot2::geom_point(shape = 21, color = "black", size = 4) +
     ggprism::theme_prism(base_size = 14) +
+    ggplot2::guides(y = guide_axis(minor.ticks = TRUE), x = guide_axis(minor.ticks = TRUE)) +
     theme(legend.position = "bottom",
           legend.title = ggplot2::element_blank(),
-          legend.text = element_text(size = 18, face = "bold"),
-          axis.title.y = element_text(size = 22, face = "bold"),
-          axis.text = element_text(size = 22, face = "bold"),
-          axis.title.x = element_text(size = 22, face = "bold"),
+          legend.text = element_text(size = 14, face = "bold"),
+          axis.title.y = element_text(size = 16, face = "bold"),
+          axis.text = element_text(size = 14, face = "bold"),
+          axis.title.x = element_text(size = 16, face = "bold"),
           axis.minor.ticks.length = ggplot2::rel(0.5),
-          plot.title = element_text(size = 24, face = "bold")) +
+          plot.title = element_text(size = 24,  face = "bold")) +
     labs(title = title, x = axis_labels[[1L]], y = axis_labels[[2L]])
 
   group_rows <- split(seq_len(nrow(scores)), scores$Sample)
