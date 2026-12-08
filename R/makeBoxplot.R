@@ -217,7 +217,7 @@ makeBoxplot <- function(df, pvalue_df = NULL, cohort_labels = NULL, gene = NULL,
   if (draw_outside) {
     # The title margin scales with the figure so taller panels leave more room.
     bracket_height <- (max(pvalue_ann$y.position) - ymax) / panel_range
-    label_space <- min(0.3, 0.01 + 0.02 * max(label_size))
+    label_space <- 0.3*min(0.3, 0.01 + 0.02 * max(label_size))
     title_gap <- (bracket_height + label_space) / (1 + bracket_height)
     p <- p + ggplot2::theme(plot.title = ggplot2::element_text(
       margin = ggplot2::margin(b = title_gap, unit = "npc")
