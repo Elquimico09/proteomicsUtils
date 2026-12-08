@@ -4,7 +4,7 @@
 \alias{visualizeMissingDist}
 \title{Compare Protein Abundance by Missingness}
 \usage{
-visualizeMissingDist(data, sample_cols = NULL, log_transform = FALSE, adjust = 1)
+visualizeMissingDist(data, sample_cols = NULL, log_transform = TRUE, adjust = 1)
 }
 \arguments{
 \item{data}{An \code{inputData} object or a data frame with one row per protein.}
@@ -13,8 +13,9 @@ visualizeMissingDist(data, sample_cols = NULL, log_transform = FALSE, adjust = 1
 mapped samples for \code{inputData} and all numeric columns for a data frame.
 Supply sample names explicitly if a data frame includes numeric annotations.}
 
-\item{log_transform}{Logical. Set to \code{TRUE} to apply \code{log2(x + 1)}
-to nonnegative abundances before calculating means. Defaults to \code{FALSE}.}
+\item{log_transform}{Logical. Applies \code{log2(x + 1)} to nonnegative
+abundances before calculating means by default. Set to \code{FALSE} for
+abundances that are already log-transformed.}
 
 \item{adjust}{Positive multiplier for the density bandwidth (default 1).
 Larger values produce smoother curves.}

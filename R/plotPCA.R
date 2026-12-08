@@ -25,19 +25,29 @@
 plotPCA <- function(pca_list,
                     title = "Principal Component Analysis") {
   pca_df <- pca_list[[1]]
+  if (!all(c("PC1", "PC2") %in% names(pca_df))) {
+    stop("plotPCA() requires at least two principal components.")
+  }
   xlabel <- pca_list[[2]]
   ylabel <- pca_list[[3]]
   pca_plot <- ggplot(pca_df, aes(x = PC1, y = PC2, fill = Sample, color = Sample)) +
-    geom_point(shape = 21, color = "black", size = 4) +
+    ggplot2::geom_point(shape = 21, color = "black", size = 4) +
     ggprism::theme_prism(base_size = 18) +
     theme(legend.position = "bottom",
-          legend.title = element_blank(),
+          legend.title = ggplot2::element_blank(),
           legend.text = element_text(size = 18, face = "bold"),
           axis.title.y = element_text(size = 22, face = "bold"),
           axis.text = element_text(size = 22, face = "bold"),
           axis.title.x = element_text(size = 22, face = "bold"),
-          axis.minor.ticks.length = rel(0.5),
+          axis.minor.ticks.length = ggplot2::rel(0.5),
           plot.title = element_text(size = 24, face = "bold")) +
-    labs(title = title, x = xlabel, y = ylabel) + stat_ellipse(geom = "polygon", alpha = 0.2, linetype = 0)
-  return(pca_plot)
+    labs(title = title, x = xlabel, y = ylabel)
+
+  group_sizes <- table(pca_df$Sample)
+  ellipse_rows <- !is.na(pca_df$Sample) & group_sizes[as.character(pca_df$Sample)] >= 4L
+  if (any(ellipse_rows)) {
+    pca_plot <- pca_plot + ggplot2::stat_ellipse(data = pca_df[ellipse_rows, , drop = FALSE],
+                                                geom = "polygon", alpha = 0.2, linetype = 0)
+  }
+  pca_plot
 }

@@ -4,36 +4,44 @@
 \alias{performPCA}
 \title{Perform Principal Component Analysis (PCA)}
 \usage{
-performPCA(df, sample, scale = TRUE, center = TRUE)
+performPCA(df, sample = NULL, scale = TRUE, center = TRUE, group_col = NULL)
 }
 \arguments{
-\item{df}{Dataframe containing numeric values. Rows are features (e.g., genes, proteins)
-and columns are samples.}
+\item{df}{An \code{inputData} object, a data frame with numeric abundance
+columns, or a numeric matrix. For \code{inputData}, only mapped sample
+columns are used, in mapping order.}
 
-\item{sample}{A character vector containing the sample names/labels for each column in df.
-Must have the same length as the number of columns in df.}
+\item{sample}{Optional vector of sample labels, with one label per abundance
+column. If omitted, uses group labels from \code{inputData} when available,
+or abundance column names.}
 
 \item{scale}{Logical, whether to scale the data to unit variance (default: TRUE).}
 
 \item{center}{Logical, whether to center the data to zero mean (default: TRUE).}
+
+\item{group_col}{For \code{inputData}, the column in \code{sample_mapping}
+to use for group labels when \code{sample} is omitted. Defaults to
+\code{Group}, then \code{Condition}, if present.}
 }
 \value{
 A list containing three elements:
-  - [[1]]: dataframe with PCA coordinates (PC1, PC2, ...) and Sample column
+  - [[1]]: data frame with PCA coordinates and a Sample label column.
+    Sample IDs are the row names.
   - [[2]]: character string for x-axis label (PC1 with variance explained)
   - [[3]]: character string for y-axis label (PC2 with variance explained)
 }
 \description{
-Given a numeric dataframe, performs PCA by transposing the dataframe (so that samples
-become rows and features become columns). Automatically filters out rows with zero
-variance and handles missing values by replacing them with zeros. Returns PCA results
-including transformed coordinates, variance explained, and axis labels.
+Performs PCA on sample abundances, with proteins or other features as rows
+and samples as columns in the input. Missing values are replaced with zeros,
+then rows with zero variance are removed.
 }
 \examples{
-# Perform PCA on proteomics data
+abundance <- data.frame(s1 = c(4, 8, 1), s2 = c(5, 7, 3),
+                        s3 = c(9, 6, 4), s4 = c(8, 4, 5))
 sample_names <- c("Control_1", "Control_2", "Treatment_1", "Treatment_2")
-pca_results <- performPCA(protein_data, sample = sample_names)
+performPCA(abundance, sample = sample_names)
 
-# PCA without scaling
-pca_results <- performPCA(protein_data, sample = sample_names, scale = FALSE)
+mapping <- data.frame(Sample = names(abundance), Condition = rep(c("Control", "Treated"), each = 2))
+data <- inputData(abundance, mapping, character(0))
+performPCA(data)
 }

@@ -3,7 +3,7 @@ testthat::test_that("visualizeMissingDist uses one observed mean per protein", {
                        s2 = c(14, NA, NaN, 22, 8), s3 = c(12, 6, Inf, 24, 10))
   mapping <- data.frame(Sample = c("s3", "s1", "s2"))
   input <- proteomicsUtils::inputData(values, mapping, "Score")
-  plot <- proteomicsUtils::visualizeMissingDist(input, adjust = 0.8)
+  plot <- proteomicsUtils::visualizeMissingDist(input, log_transform = FALSE, adjust = 0.8)
 
   testthat::expect_equal(plot$data$MeanAbundance, c(12, 4, 22, 9))
   testthat::expect_identical(as.character(plot$data$Missingness),
@@ -17,11 +17,11 @@ testthat::test_that("visualizeMissingDist uses one observed mean per protein", {
   testthat::expect_gt(max(curves$density), 0)
 })
 
-testthat::test_that("visualizeMissingDist can subset and transform plain sample data", {
+testthat::test_that("visualizeMissingDist log-transforms selected samples by default", {
   values <- data.frame(Gene = c("A", "B"), Score = c(200, 300), s1 = c(3, 7), s2 = c(15, NA))
-  plot <- proteomicsUtils::visualizeMissingDist(values, sample_cols = c("s1", "s2"),
-                                                log_transform = TRUE)
+  plot <- proteomicsUtils::visualizeMissingDist(values, sample_cols = c("s1", "s2"))
   testthat::expect_equal(plot$data$MeanAbundance, c(3, 3))
+  testthat::expect_identical(plot$labels$x, "Mean observed log2(abundance + 1)")
   testthat::expect_match(plot$labels$caption, "Tick marks show groups with one protein")
   testthat::expect_s3_class(plot$layers[[1L]]$geom, "GeomRug")
   testthat::expect_length(unique(ggplot2::layer_data(plot)$colour), 2L)

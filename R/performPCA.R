@@ -1,46 +1,79 @@
 #' Perform Principal Component Analysis (PCA)
 #'
-#' Given a numeric dataframe, performs PCA by transposing the dataframe (so that samples
-#' become rows and features become columns). Automatically filters out rows with zero
-#' variance and handles missing values by replacing them with zeros. Returns PCA results
-#' including transformed coordinates, variance explained, and axis labels.
+#' Performs PCA on sample abundances, with proteins or other features as rows
+#' and samples as columns in the input. Missing values are replaced with zeros,
+#' then rows with zero variance are removed.
 #'
-#' @param df Dataframe containing numeric values. Rows are features (e.g., genes, proteins)
-#'   and columns are samples.
-#' @param sample A character vector containing the sample names/labels for each column in df.
-#'   Must have the same length as the number of columns in df.
+#' @param df An \code{inputData} object, a data frame with numeric abundance
+#'   columns, or a numeric matrix. For \code{inputData}, only mapped sample
+#'   columns are used, in mapping order.
+#' @param sample Optional vector of sample labels, with one label per abundance
+#'   column. If omitted, uses group labels from \code{inputData} when available,
+#'   or abundance column names.
 #' @param scale Logical, whether to scale the data to unit variance (default: TRUE).
 #' @param center Logical, whether to center the data to zero mean (default: TRUE).
+#' @param group_col For \code{inputData}, the column in \code{sample_mapping}
+#'   to use for group labels when \code{sample} is omitted. Defaults to
+#'   \code{Group}, then \code{Condition}, if present.
 #'
 #' @return A list containing three elements:
-#'   - [[1]]: dataframe with PCA coordinates (PC1, PC2, ...) and Sample column
+#'   - [[1]]: data frame with PCA coordinates and a Sample label column.
+#'     Sample IDs are the row names.
 #'   - [[2]]: character string for x-axis label (PC1 with variance explained)
 #'   - [[3]]: character string for y-axis label (PC2 with variance explained)
 #'
 #' @export
 #'
 #' @examples
-#' # Perform PCA on proteomics data
+#' abundance <- data.frame(s1 = c(4, 8, 1), s2 = c(5, 7, 3),
+#'                         s3 = c(9, 6, 4), s4 = c(8, 4, 5))
 #' sample_names <- c("Control_1", "Control_2", "Treatment_1", "Treatment_2")
-#' pca_results <- performPCA(protein_data, sample = sample_names)
+#' performPCA(abundance, sample = sample_names)
 #'
-#' # PCA without scaling
-#' pca_results <- performPCA(protein_data, sample = sample_names, scale = FALSE)
-performPCA <- function(df, sample, scale = TRUE, center = TRUE) {
-  pca_results <- list()
-  df <- df %>% select(where(is.numeric))  %>%
-    replace(is.na(.), 0) %>%
-    filter(apply(., 1, var, na.rm = TRUE) > 0)
-  pca_df <- df %>% t()
-  pca_matrix <- as.matrix(pca_df)
-  pca <- prcomp(pca_matrix, scale. = scale, center = center)
+#' mapping <- data.frame(Sample = names(abundance), Condition = rep(c("Control", "Treated"), each = 2))
+#' data <- inputData(abundance, mapping, character(0))
+#' performPCA(data)
+performPCA <- function(df, sample = NULL, scale = TRUE, center = TRUE, group_col = NULL) {
+  if (inherits(df, "inputData")) {
+    abundance <- df$numeric_df
+    if (is.null(sample)) {
+      sample <- input_data_sample_groups(df, names(abundance), group_col)
+    }
+  } else {
+    if (!is.null(group_col)) {
+      stop("`group_col` requires an inputData object.")
+    }
+    if (is.matrix(df)) {
+      df <- as.data.frame(df)
+    }
+    if (!is.data.frame(df)) {
+      stop("Supply an inputData object, data frame, or numeric matrix.")
+    }
+    abundance <- df[vapply(df, is.numeric, logical(1))]
+  }
+
+  if (ncol(abundance) < 2L) {
+    stop("PCA requires at least two abundance sample columns.")
+  }
+  if (is.null(sample)) {
+    sample <- names(abundance)
+  }
+  if (length(sample) != ncol(abundance)) {
+    stop("`sample` must contain one label per abundance column.")
+  }
+
+  values <- as_abundance_matrix(abundance)
+  values[is.na(values)] <- 0
+  variable <- apply(values, 1L, stats::var) > 0
+  if (!any(variable)) {
+    stop("PCA requires at least one feature with nonzero variance.")
+  }
+
+  pca <- stats::prcomp(t(values[variable, , drop = FALSE]), scale. = scale, center = center)
   pca_result_df <- as.data.frame(pca$x)
   pca_result_df$Sample <- sample
   variance_explained <- pca$sdev^2 / sum(pca$sdev^2)
   xlabel <- paste0("Principal Component 1", " (", round(variance_explained[1] * 100, 2), "%)")
   ylabel <- paste0("Principal Component 2", " (", round(variance_explained[2] * 100, 2), "%)")
-  pca_results[[1]] <- pca_result_df
-  pca_results[[2]] <- xlabel
-  pca_results[[3]] <- ylabel
-  return(pca_results)
+  list(pca_result_df, xlabel, ylabel)
 }

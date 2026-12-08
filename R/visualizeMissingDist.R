@@ -8,8 +8,9 @@
 #' @param sample_cols Character vector of sample column names. Defaults to all
 #'   mapped samples for \code{inputData} and all numeric columns for a data frame.
 #'   Supply sample names explicitly if a data frame includes numeric annotations.
-#' @param log_transform Logical. Set to \code{TRUE} to apply \code{log2(x + 1)}
-#'   to nonnegative abundances before calculating means. Defaults to \code{FALSE}.
+#' @param log_transform Logical. Applies \code{log2(x + 1)} to nonnegative
+#'   abundances before calculating means by default. Set to \code{FALSE} for
+#'   abundances that are already log-transformed.
 #' @param adjust Positive multiplier for the density bandwidth (default 1).
 #'   Larger values produce smoother curves.
 #' @return A ggplot object.
@@ -25,7 +26,7 @@
 #' abundance <- data.frame(s1 = c(10, 12, 3, NA), s2 = c(11, 14, NA, 4),
 #'                         s3 = c(12, 13, 5, NA))
 #' visualizeMissingDist(abundance)
-visualizeMissingDist <- function(data, sample_cols = NULL, log_transform = FALSE, adjust = 1) {
+visualizeMissingDist <- function(data, sample_cols = NULL, log_transform = TRUE, adjust = 1) {
   if (!is.numeric(adjust) || length(adjust) != 1L || !is.finite(adjust) || adjust <= 0) {
     stop("`adjust` must be a positive, finite number.")
   }
