@@ -150,7 +150,7 @@ make_abundance_plot <- function(df, pvalue_df, cohort_labels, gene, tip_length,
   }
 
   if (type == "dot") {
-    position <- if (jitter) ggbeeswarm::position_quasirandom(width = 0.2) else "identity"
+    position <- if (jitter) ggbeeswarm::position_quasirandom(width = 0.15) else "identity"
     p <- p + ggplot2::geom_point(
       ggplot2::aes(fill = Treatment), data = observations, shape = 21, color = "black",
       size = 1.5, position = position, alpha = 0.75
@@ -158,7 +158,7 @@ make_abundance_plot <- function(df, pvalue_df, cohort_labels, gene, tip_length,
   } else {
     p <- p + ggplot2::geom_jitter(
       ggplot2::aes(fill = Treatment), shape = 21, color = "black", size = 1.5,
-      width = 0.2, height = if (brackets_outside) 0 else NULL,
+      width = 0.15, height = if (brackets_outside) 0 else NULL,
       alpha = if (type == "bar") 0.7 else 0.75
     )
   }
