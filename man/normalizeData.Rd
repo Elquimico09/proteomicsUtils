@@ -7,12 +7,13 @@
 normalizeData(df, method = "log2quantile")
 }
 \arguments{
-\item{df}{A dataframe containing the data to normalize}
+\item{df}{A data frame or an \code{inputData} object. For \code{inputData}, only mapped
+sample columns are normalized.}
 
 \item{method}{Normalization method: "log2quantile", "log2", "quantile", or "relative"}
 }
 \value{
-A normalized dataframe
+A normalized data frame or \code{inputData} object, matching the input type.
 }
 \description{
 Normalizes data using various methods: log2, quantile, or combined approaches.

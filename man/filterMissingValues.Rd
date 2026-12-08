@@ -7,12 +7,13 @@
 filterMissingValues(df, threshold = 0.7)
 }
 \arguments{
-\item{df}{A dataframe containing the data}
+\item{df}{A data frame or an \code{inputData} object. For \code{inputData}, coverage
+is calculated across mapped sample columns.}
 
 \item{threshold}{The minimum fraction of non-missing values required (default 0.7)}
 }
 \value{
-A filtered dataframe
+A filtered data frame or \code{inputData} object, matching the input type.
 }
 \description{
 Removes rows with more than a specified threshold of missing values.

@@ -7,10 +7,11 @@
 filterKeratin(df)
 }
 \arguments{
-\item{df}{A dataframe containing a 'Description' column}
+\item{df}{A data frame with a \code{Description} column or an \code{inputData}
+object with \code{Description} in its protein annotations.}
 }
 \value{
-A filtered dataframe with keratin proteins removed
+A filtered data frame or \code{inputData} object, matching the input type.
 }
 \description{
 Removes keratin proteins (common contaminants) from the dataset.

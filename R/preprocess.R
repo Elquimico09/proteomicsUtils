@@ -24,20 +24,25 @@ importData <- function(filepath) {
 #' @title Filter Missing Values
 #' @description
 #' Removes rows with more than a specified threshold of missing values.
-#' @param df A dataframe containing the data
+#' @param df A data frame or an \code{inputData} object. For \code{inputData}, coverage
+#'   is calculated across mapped sample columns.
 #' @param threshold The minimum fraction of non-missing values required (default 0.7)
-#' @return A filtered dataframe
+#' @return A filtered data frame or \code{inputData} object, matching the input type.
 #' @export
 #' @examples
 #' # df <- data.frame(Gene=c("A", "B"), s1=c(1, NA), s2=c(NA, NA), s3=c(2, 3))
 #' # filtered <- filterMissingValues(df, threshold=0.5)
 filterMissingValues <- function(df, threshold = 0.7) {
-  df_numeric <- df %>% select(where(is.numeric))
-  df_character <- df %>% select(where(is.character))
-  df_numeric <- df_numeric %>% mutate(coverage = rowSums(!is.na(.)) / ncol(df_numeric))
-  df_merged <- cbind(df_character, df_numeric) %>% filter(coverage >= threshold) %>% 
-    select(-coverage)
-  return(df_merged)
+  input_data <- inherits(df, "inputData")
+  df_numeric <- if (input_data) df$numeric_df else df[vapply(df, is.numeric, logical(1))]
+  rows <- which(rowMeans(!is.na(df_numeric)) >= threshold)
+
+  if (input_data) {
+    return(subset_input_data_rows(df, rows))
+  }
+
+  df_character <- df[vapply(df, is.character, logical(1))]
+  cbind(df_character, df_numeric)[rows, , drop = FALSE]
 }
 
 #' Filter High Abundance Proteins
@@ -63,15 +68,32 @@ filterHighAbundance <- function(df){
 #' @title Filter Keratin
 #' @description
 #' Removes keratin proteins (common contaminants) from the dataset.
-#' @param df A dataframe containing a 'Description' column
-#' @return A filtered dataframe with keratin proteins removed
+#' @param df A data frame with a \code{Description} column or an \code{inputData}
+#'   object with \code{Description} in its protein annotations.
+#' @return A filtered data frame or \code{inputData} object, matching the input type.
 #' @export
 #' @examples
 #' # df <- data.frame(Description=c("Keratin type I", "Actin"), value=c(100, 50))
 #' # filtered <- filterKeratin(df)
-filterKeratin <- function(df){
-  df_filtered <- df %>% dplyr::filter(!str_detect(Description, "Keratin"))
-  return(df_filtered)
+filterKeratin <- function(df) {
+  input_data <- inherits(df, "inputData")
+  annotations <- if (input_data) df$character_df else df
+  description <- annotations[["Description"]]
+  if (is.null(description)) {
+    stop("Protein annotations must contain a 'Description' column")
+  }
+
+  rows <- which(!stringr::str_detect(description, "Keratin"))
+  if (input_data) {
+    return(subset_input_data_rows(df, rows))
+  }
+  df[rows, , drop = FALSE]
+}
+
+subset_input_data_rows <- function(data, rows) {
+  data$character_df <- data$character_df[rows, , drop = FALSE]
+  data$numeric_df <- data$numeric_df[rows, , drop = FALSE]
+  data
 }
 
 #' Extract Gene Name and Protein Name from Description column
@@ -111,43 +133,46 @@ extractGeneName <- function(df) {
 #' @title Normalize Data
 #' @description
 #' Normalizes data using various methods: log2, quantile, or combined approaches.
-#' @param df A dataframe containing the data to normalize
+#' @param df A data frame or an \code{inputData} object. For \code{inputData}, only mapped
+#'   sample columns are normalized.
 #' @param method Normalization method: "log2quantile", "log2", "quantile", or "relative"
-#' @return A normalized dataframe
+#' @return A normalized data frame or \code{inputData} object, matching the input type.
 #' @export
 #' @examples
 #' # df <- data.frame(Gene=c("A", "B"), s1=c(100, 200), s2=c(150, 250))
 #' # normalized <- normalizeData(df, method="log2quantile")
 normalizeData <- function(df, method = "log2quantile") {
-  original_colnames <- colnames(df)
-  df_chr <- df %>% select(where(is.character))
-  df_num <- df %>% select(where(is.numeric))
-  num_colnames <- colnames(df_num)
-  if (method == "log2quantile") {
-    df_quantile_matrix <- normalize.quantiles(as.matrix(df_num))
-    df_quantile <- as.data.frame(df_quantile_matrix)
-    colnames(df_quantile) <- num_colnames 
-    df_log <- log2(df_quantile)
-    result <- cbind(df_chr, df_log)
-  } else if (method == "log2") {
-    df_log <- log2(df_num + 1)
-    result <- cbind(df_chr, df_log) 
-  } else if (method == "quantile") {
-    df_quantile_matrix <- normalize.quantiles(as.matrix(df_num))
-    df_quantile <- as.data.frame(df_quantile_matrix)
-    colnames(df_quantile) <- num_colnames 
-    result <- cbind(df_chr, df_quantile)
-  } else if (method == "relative") {
-    df_relative <- as.data.frame(
-      apply(df_num, 2, function(x) x / sum(x, na.rm = TRUE) * 100)
-    )
-    colnames(df_relative) <- num_colnames 
-    result <- cbind(df_chr, df_relative)
-  } else {
+  if (inherits(df, "inputData")) {
+    df$numeric_df <- normalize_sample_columns(df$numeric_df, method)
+    return(df)
+  }
+
+  df_chr <- df[vapply(df, is.character, logical(1))]
+  df_num <- df[vapply(df, is.numeric, logical(1))]
+  result <- cbind(df_chr, normalize_sample_columns(df_num, method))
+  result[, names(df)]
+}
+
+normalize_sample_columns <- function(samples, method) {
+  if (length(method) != 1L || !method %in% c("log2quantile", "log2", "quantile", "relative")) {
     stop("Method not supported")
   }
-  result <- result[, original_colnames] 
-  return(result)
+  if (!nrow(samples) || !ncol(samples)) {
+    return(samples)
+  }
+
+  if (method %in% c("log2quantile", "quantile")) {
+    normalized <- preprocessCore::normalize.quantiles(as.matrix(samples))
+    if (method == "log2quantile") {
+      normalized <- log2(normalized)
+    }
+    samples[] <- as.data.frame(normalized)
+  } else if (method == "log2") {
+    samples[] <- lapply(samples, function(values) log2(values + 1))
+  } else {
+    samples[] <- lapply(samples, function(values) values / sum(values, na.rm = TRUE) * 100)
+  }
+  samples
 }
 
 #' Impute Missing Values using a Shifted Normal Distribution (MinProb)
