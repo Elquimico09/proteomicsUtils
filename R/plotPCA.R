@@ -28,9 +28,12 @@ plotPCA <- function(pca_list,
   if (!all(c("PC1", "PC2") %in% names(pca_df))) {
     stop("plotPCA() requires at least two principal components.")
   }
-  xlabel <- pca_list[[2]]
-  ylabel <- pca_list[[3]]
-  pca_plot <- ggplot(pca_df, aes(x = PC1, y = PC2, fill = Sample, color = Sample)) +
+  plot_ordination_scores(pca_df, c("PC1", "PC2"), pca_list[2:3], title)
+}
+
+plot_ordination_scores <- function(scores, components, axis_labels, title) {
+  plot <- ggplot(scores, aes(x = !!as.name(components[1L]), y = !!as.name(components[2L]),
+                              fill = Sample, colour = Sample)) +
     ggplot2::geom_point(shape = 21, color = "black", size = 4) +
     ggprism::theme_prism(base_size = 18) +
     theme(legend.position = "bottom",
@@ -41,13 +44,20 @@ plotPCA <- function(pca_list,
           axis.title.x = element_text(size = 22, face = "bold"),
           axis.minor.ticks.length = ggplot2::rel(0.5),
           plot.title = element_text(size = 24, face = "bold")) +
-    labs(title = title, x = xlabel, y = ylabel)
+    labs(title = title, x = axis_labels[[1L]], y = axis_labels[[2L]])
 
-  group_sizes <- table(pca_df$Sample)
-  ellipse_rows <- !is.na(pca_df$Sample) & group_sizes[as.character(pca_df$Sample)] >= 4L
-  if (any(ellipse_rows)) {
-    pca_plot <- pca_plot + ggplot2::stat_ellipse(data = pca_df[ellipse_rows, , drop = FALSE],
-                                                geom = "polygon", alpha = 0.2, linetype = 0)
+  group_rows <- split(seq_len(nrow(scores)), scores$Sample)
+  has_ellipse <- vapply(group_rows, function(rows) {
+    if (length(rows) < 4L) {
+      return(FALSE)
+    }
+    coordinates <- as.matrix(scores[rows, components, drop = FALSE])
+    all(is.finite(coordinates)) && qr(scale(coordinates, scale = FALSE))$rank == 2L
+  }, logical(1L))
+  ellipse_rows <- unlist(group_rows[has_ellipse], use.names = FALSE)
+  if (length(ellipse_rows)) {
+    plot <- plot + ggplot2::stat_ellipse(data = scores[ellipse_rows, , drop = FALSE],
+                                         geom = "polygon", alpha = 0.2, linetype = 0)
   }
-  pca_plot
+  plot
 }

@@ -27,6 +27,7 @@ Imports:
     purrr,
     clusterProfiler,
     matrixStats,
+    mixOmics,
     ComplexHeatmap,
     circlize,
     preprocessCore,

@@ -34,22 +34,13 @@
 #' data <- inputData(abundance, mapping, character(0))
 #' performPCA(data)
 performPCA <- function(df, sample = NULL, scale = TRUE, center = TRUE, group_col = NULL) {
+  abundance <- ordination_abundances(df)
   if (inherits(df, "inputData")) {
-    abundance <- df$numeric_df
     if (is.null(sample)) {
       sample <- input_data_sample_groups(df, names(abundance), group_col)
     }
-  } else {
-    if (!is.null(group_col)) {
-      stop("`group_col` requires an inputData object.")
-    }
-    if (is.matrix(df)) {
-      df <- as.data.frame(df)
-    }
-    if (!is.data.frame(df)) {
-      stop("Supply an inputData object, data frame, or numeric matrix.")
-    }
-    abundance <- df[vapply(df, is.numeric, logical(1))]
+  } else if (!is.null(group_col)) {
+    stop("`group_col` requires an inputData object.")
   }
 
   if (ncol(abundance) < 2L) {
@@ -76,4 +67,17 @@ performPCA <- function(df, sample = NULL, scale = TRUE, center = TRUE, group_col
   xlabel <- paste0("Principal Component 1", " (", round(variance_explained[1] * 100, 2), "%)")
   ylabel <- paste0("Principal Component 2", " (", round(variance_explained[2] * 100, 2), "%)")
   list(pca_result_df, xlabel, ylabel)
+}
+
+ordination_abundances <- function(df) {
+  if (inherits(df, "inputData")) {
+    return(df$numeric_df)
+  }
+  if (is.matrix(df)) {
+    df <- as.data.frame(df)
+  }
+  if (!is.data.frame(df)) {
+    stop("Supply an inputData object, data frame, or numeric matrix.")
+  }
+  df[vapply(df, is.numeric, logical(1))]
 }
