@@ -4,22 +4,29 @@
 \alias{visualizeDist}
 \title{Visualize Sample Intensity Distributions}
 \usage{
-visualizeDist(data, log_transform = TRUE, sample_cols = NULL)
+visualizeDist(data, log_transform = TRUE, sample_cols = NULL, group_col = NULL)
 }
 \arguments{
-\item{data}{A data.frame containing sample intensity columns.}
+\item{data}{A data frame containing sample intensity columns or an
+\code{inputData} object.}
 
 \item{log_transform}{Logical; if TRUE (default) apply log2(x + 1).}
 
 \item{sample_cols}{Character vector of sample column names. If NULL, uses
-numeric columns from column 4 onward.}
+mapped samples in order for \code{inputData}, or numeric columns from
+column 4 onward for a data frame.}
+
+\item{group_col}{For \code{inputData}, the name of a grouping column in
+\code{sample_mapping}. Defaults to \code{Group}, then \code{Condition}
+if available. With neither column, groups are inferred from sample prefixes.}
 }
 \value{
 A ggplot object.
 }
 \description{
 Creates a violin/boxplot visualization of per-sample intensity distributions.
-Optionally applies a log2 transform and infers groups from sample name prefixes.
+Optionally applies a log2 transform and groups samples using metadata or
+sample name prefixes.
 }
 \examples{
 # visualizeDist(df)

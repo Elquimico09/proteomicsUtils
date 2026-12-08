@@ -64,3 +64,28 @@ inputData <- function(
         class = "inputData"
     )
 }
+
+input_data_sample_groups <- function(data, samples, group_col) {
+    mapping <- data$sample_mapping
+    if (is.null(group_col)) {
+        candidates <- intersect(c("Group", "Condition"), names(mapping))
+        if (!length(candidates)) {
+            return(NULL)
+        }
+        group_col <- candidates[1L]
+    }
+
+    if (!is.character(group_col) || length(group_col) != 1L || anyNA(group_col) ||
+        sum(names(mapping) %in% group_col) != 1L) {
+        stop("`group_col` must name exactly one column in `sample_mapping`.")
+    }
+    labels <- mapping[[group_col]]
+    if (!is.atomic(labels) || !is.null(dim(labels))) {
+        stop("The sample group column must contain one label per sample.")
+    }
+    groups <- as.character(labels[match(samples, mapping[["Sample"]])])
+    if (anyNA(groups) || any(!nzchar(trimws(groups)))) {
+        stop("The sample group column must contain a nonblank label for every selected sample.")
+    }
+    groups
+}

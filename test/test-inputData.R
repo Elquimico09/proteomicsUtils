@@ -92,3 +92,77 @@ testthat::test_that("preprocessing still accepts data frames", {
   expected[c("s1", "s2")] <- log2(values[c("s1", "s2")] + 1)
   testthat::expect_equal(proteomicsUtils::normalizeData(values, "log2"), expected)
 })
+
+testthat::test_that("extractGeneName adds gene and protein names to inputData annotations", {
+  values <- data.frame(Description = c("Protein A OS=Species GN=GENE1", "Protein B OS=Species", NA),
+                       s1 = c(12, 15, 19))
+  mapping <- data.frame(Sample = "s1")
+  input <- proteomicsUtils:::inputData(values, mapping, "Description")
+  result <- proteomicsUtils::extractGeneName(input)
+
+  testthat::expect_s3_class(result, "inputData")
+  testthat::expect_identical(result$character_df$Gene, c("GENE1", NA_character_, NA_character_))
+  testthat::expect_identical(result$character_df$Protein, c("Protein A", "Protein B", NA_character_))
+  testthat::expect_identical(result$numeric_df, input$numeric_df)
+  testthat::expect_identical(result$sample_mapping, mapping)
+  testthat::expect_identical(proteomicsUtils::extractGeneName(input$character_df), result$character_df)
+
+  samples_only <- proteomicsUtils:::inputData(values, mapping, character(0))
+  testthat::expect_error(proteomicsUtils::extractGeneName(samples_only), "Description")
+})
+
+testthat::test_that("testNormality groups mapped samples using metadata", {
+  values <- data.frame(s1 = c(1, 2), s2 = c(4, 3), s3 = c(5, 5),
+                       s4 = c(11, 7), s5 = c(12, 8), s6 = c(18, 9))
+  mapping <- data.frame(Sample = c("s4", "s1", "s5", "s2", "s6", "s3"),
+                        Condition = rep(c("treated", "control"), 3),
+                        Batch = rep("all", 6))
+  input <- proteomicsUtils::inputData(values, mapping, character(0))
+
+  result <- suppressMessages(proteomicsUtils::testNormality(input))
+  testthat::expect_identical(names(result$group_results), c("treated", "control"))
+  testthat::expect_equal(result$group_results$treated$pvalues[1], stats::shapiro.test(c(11, 12, 18))$p.value)
+  testthat::expect_equal(result$group_results$control$pvalues[1], stats::shapiro.test(c(1, 4, 5))$p.value)
+
+  by_batch <- suppressMessages(proteomicsUtils::testNormality(input, group_col = "Batch"))
+  testthat::expect_identical(names(by_batch$group_results), "all")
+  testthat::expect_error(proteomicsUtils::testNormality(input, group_col = "unknown"), "group_col")
+
+  control <- values[c("s1", "s2", "s3")]
+  treated <- values[c("s4", "s5", "s6")]
+  legacy <- suppressMessages(proteomicsUtils::testNormality(control, treated))
+  testthat::expect_identical(legacy$group_results, result$group_results[c("control", "treated")])
+})
+
+testthat::test_that("testNormality handles ungrouped inputData with too few samples", {
+  input <- proteomicsUtils::inputData(data.frame(s1 = 1, s2 = 2),
+                                    data.frame(Sample = c("s1", "s2")), character(0))
+  result <- suppressMessages(proteomicsUtils::testNormality(input))
+  testthat::expect_identical(names(result$group_results), "All samples")
+  testthat::expect_identical(result$recommendation, "UNDETERMINED")
+  testthat::expect_true(is.na(result$overall_normal_proportion))
+})
+
+testthat::test_that("visualizeDist plots mapped samples in order and uses metadata groups", {
+  values <- data.frame(Accession = c("P1", "P2", "P3"), s1 = 1:3,
+                       s2 = 4:6, s3 = 7:9, Score = 8:10)
+  mapping <- data.frame(Sample = c("s2", "s3", "s1"),
+                        Group = c("treated", "control", "treated"), Batch = c("B", "A", "B"))
+  input <- proteomicsUtils::inputData(values, mapping, "Accession")
+  plot <- proteomicsUtils::visualizeDist(input, log_transform = FALSE)
+
+  testthat::expect_identical(levels(plot$data$Sample), mapping$Sample)
+  testthat::expect_identical(as.character(plot$data$Group[1:3]), mapping$Group)
+  testthat::expect_equal(plot$data$Intensity[1:3], c(4, 7, 1))
+  testthat::expect_silent(ggplot2::ggplot_build(plot))
+
+  subset <- proteomicsUtils::visualizeDist(input, sample_cols = c("s3", "s2"), group_col = "Batch")
+  testthat::expect_identical(levels(subset$data$Sample), c("s3", "s2"))
+  testthat::expect_identical(as.character(subset$data$Group[1:2]), c("A", "B"))
+  testthat::expect_equal(subset$data$Intensity[1:2], log2(c(7, 4) + 1))
+
+  legacy <- proteomicsUtils::visualizeDist(data.frame(ID = c("P1", "P2"), Gene = c("A", "B"),
+                                                      Score = 1:2, control1 = 3:4, acute1 = 5:6))
+  testthat::expect_identical(levels(legacy$data$Sample), c("control1", "acute1"))
+  testthat::expect_identical(legacy$data$Group[1:2], c("Control", "Acute"))
+})

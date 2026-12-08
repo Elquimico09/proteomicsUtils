@@ -99,33 +99,36 @@ subset_input_data_rows <- function(data, rows) {
 #' Extract Gene Name and Protein Name from Description column
 #' @title Extract Gene Name and Protein Name
 #' @description
-#' Given a dataframe of PD Result with a 'Description' column, this function extracts the
-#' Gene Name and Protein Name
-#' @param df Data frame containing a 'Description' column
-#' @return Data frame with added 'Gene' and 'Protein' columns
-#' @export 
+#' Extracts gene and protein names from the \code{Description} column of
+#' Proteome Discoverer results.
+#' @param df A data frame with a \code{Description} column or an \code{inputData}
+#'   object with \code{Description} in \code{character_df}.
+#' @return The input with \code{Gene} and \code{Protein} columns added to the data
+#'   frame or, for an \code{inputData} object, to \code{character_df}.
+#' @export
 #' @examples
 #' df <- data.frame(Description = c("sp|P12345|PROT1_HUMAN Protein Name 1 GN=GENE1",
 #'                                  "sp|P67890|PROT2_HUMAN Protein Name 2 GN=GENE2"))
-#' df_extracted <- extract_gene_protein(df)
+#' df_extracted <- extractGeneName(df)
 extractGeneName <- function(df) {
-  if (!"Description" %in% colnames(df)) {
-    stop("Data frame must contain a 'Description' column")
+  input_data <- inherits(df, "inputData")
+  annotations <- if (input_data) df$character_df else df
+  description <- annotations[["Description"]]
+  if (is.null(description)) {
+    stop("Protein annotations must contain a 'Description' column")
   }
-  
-  # Extract Gene Name
-  pattern <- ".* GN=([^ ]+).*"
 
-  df$Gene <- ifelse(
-    grepl(pattern, df$Description),
-    sub(pattern, "\\1", df$Description),
-    NA_character_
-  )
-    
-  # Extract Protein Name by splitting on OS= and taking the first part
-  df$Protein <- sub(" OS=.*", "", df$Description)
-  
-  return(df)
+  pattern <- ".* GN=([^ ]+).*"
+  genes <- sub(pattern, "\\1", description)
+  genes[!grepl(pattern, description)] <- NA_character_
+  annotations$Gene <- genes
+  annotations$Protein <- sub(" OS=.*", "", description)
+
+  if (input_data) {
+    df$character_df <- annotations
+    return(df)
+  }
+  annotations
 }
 
 

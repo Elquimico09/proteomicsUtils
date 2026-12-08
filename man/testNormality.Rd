@@ -4,24 +4,29 @@
 \alias{testNormality}
 \title{Test Normality of Data Distribution}
 \usage{
-testNormality(..., alpha = 0.05, threshold = 0.8)
+testNormality(..., alpha = 0.05, threshold = 0.8, group_col = NULL)
 }
 \arguments{
-\item{...}{Data frames, each containing data for one cohort. All data frames must
-have the same number of rows.}
+\item{...}{Data frames, each containing data for one cohort, or one
+\code{inputData} object. Cohort data frames must have the same number of rows.}
 
 \item{alpha}{Numeric, significance level for normality test (default: 0.05).
 Rows with Shapiro-Wilk p-value > alpha are considered normally distributed.}
 
 \item{threshold}{Numeric, proportion of rows that must pass normality to recommend
-parametric tests (default: 0.8, i.e., 80%).}
+parametric tests (default 0.8).}
+
+\item{group_col}{For an \code{inputData} object, the name of a grouping column
+in \code{sample_mapping}. Defaults to \code{Group}, then \code{Condition}
+if available. With neither column, all samples are tested as one cohort.}
 }
 \value{
 Invisibly returns a list containing:
   - group_results: detailed statistics for each group (total_rows, valid_tests,
     normal_count, non_normal_count, normal_proportion, pvalues)
   - overall_normal_proportion: mean proportion of normal rows across all groups
-  - recommendation: "PARAMETRIC" or "NON-PARAMETRIC"
+  - recommendation: "PARAMETRIC", "NON-PARAMETRIC", or "UNDETERMINED" when no
+    rows could be tested
   - alpha: the significance level used
   - threshold: the threshold used for recommendation
 }

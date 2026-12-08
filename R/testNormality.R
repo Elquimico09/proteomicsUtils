@@ -5,18 +5,22 @@
 #' non-parametric (Mann-Whitney, Kruskal-Wallis) statistical tests. Provides a
 #' recommendation based on the proportion of rows passing the normality test.
 #'
-#' @param ... Data frames, each containing data for one cohort. All data frames must
-#'   have the same number of rows.
+#' @param ... Data frames, each containing data for one cohort, or one
+#'   \code{inputData} object. Cohort data frames must have the same number of rows.
 #' @param alpha Numeric, significance level for normality test (default: 0.05).
 #'   Rows with Shapiro-Wilk p-value > alpha are considered normally distributed.
 #' @param threshold Numeric, proportion of rows that must pass normality to recommend
-#'   parametric tests (default: 0.8, i.e., 80%).
+#'   parametric tests (default 0.8).
+#' @param group_col For an \code{inputData} object, the name of a grouping column
+#'   in \code{sample_mapping}. Defaults to \code{Group}, then \code{Condition}
+#'   if available. With neither column, all samples are tested as one cohort.
 #'
 #' @return Invisibly returns a list containing:
 #'   - group_results: detailed statistics for each group (total_rows, valid_tests,
 #'     normal_count, non_normal_count, normal_proportion, pvalues)
 #'   - overall_normal_proportion: mean proportion of normal rows across all groups
-#'   - recommendation: "PARAMETRIC" or "NON-PARAMETRIC"
+#'   - recommendation: "PARAMETRIC", "NON-PARAMETRIC", or "UNDETERMINED" when no
+#'     rows could be tested
 #'   - alpha: the significance level used
 #'   - threshold: the threshold used for recommendation
 #'
@@ -28,18 +32,30 @@
 #'
 #' # Test with custom threshold
 #' testNormality(control_data, treatment_data, alpha = 0.01, threshold = 0.9)
-testNormality <- function(..., alpha = 0.05, threshold = 0.8) {
-  # Capture group names
-  args <- as.list(match.call(expand.dots = TRUE))[-1]
-  args$alpha <- NULL
-  args$threshold <- NULL
-  group_names <- as.character(args)
-
+testNormality <- function(..., alpha = 0.05, threshold = 0.8, group_col = NULL) {
   df_list <- list(...)
-  if (!is.null(names(df_list))) {
-    df_list <- df_list[!names(df_list) %in% c("alpha", "threshold")]
+  if (!length(df_list)) {
+    stop("Supply cohort data frames or one inputData object.")
   }
+  if (length(df_list) == 1L && inherits(df_list[[1L]], "inputData")) {
+    data <- df_list[[1L]]
+    samples <- data$numeric_df
+    groups <- input_data_sample_groups(data, names(samples), group_col)
+    if (is.null(groups)) {
+      df_list <- list("All samples" = samples)
+    } else {
+      sample_columns <- split(names(samples), factor(groups, levels = unique(groups)))
+      df_list <- lapply(sample_columns, function(columns) samples[, columns, drop = FALSE])
+    }
+  } else {
+    if (!is.null(group_col)) {
+      stop("`group_col` requires a single inputData object.")
+    }
+    names(df_list) <- as.character(as.list(substitute(list(...)))[-1L])
+  }
+  validate_cohorts(df_list)
 
+  group_names <- names(df_list)
   n_groups <- length(df_list)
   n_rows <- nrow(df_list[[1]])
 
@@ -69,7 +85,7 @@ testNormality <- function(..., alpha = 0.05, threshold = 0.8) {
     # Calculate statistics
     valid_tests <- sum(!is.na(shapiro_pvalues))
     normal_count <- sum(shapiro_pvalues > alpha, na.rm = TRUE)
-    normal_proportion <- normal_count / valid_tests
+    normal_proportion <- if (valid_tests > 0L) normal_count / valid_tests else NA_real_
 
     group_results[[group_names[g]]] <- list(
       total_rows = n_rows,
@@ -83,10 +99,14 @@ testNormality <- function(..., alpha = 0.05, threshold = 0.8) {
 
   # Calculate overall statistics
   all_normal_props <- sapply(group_results, function(x) x$normal_proportion)
-  overall_normal_prop <- mean(all_normal_props, na.rm = TRUE)
+  has_valid_tests <- any(!is.na(all_normal_props))
+  overall_normal_prop <- if (has_valid_tests) mean(all_normal_props, na.rm = TRUE) else NA_real_
 
   # Generate recommendation
-  if (overall_normal_prop >= threshold) {
+  if (!has_valid_tests) {
+    recommendation <- "UNDETERMINED"
+    rec_message <- "No rows had a valid Shapiro-Wilk test."
+  } else if (overall_normal_prop >= threshold) {
     recommendation <- "PARAMETRIC"
     rec_message <- paste0(
       "Recommendation: Use PARAMETRIC tests (t-test, ANOVA)\n",
@@ -110,7 +130,9 @@ testNormality <- function(..., alpha = 0.05, threshold = 0.8) {
                     name, res$normal_proportion * 100,
                     res$normal_count, res$valid_tests))
   }
-  message(sprintf("\nOverall: %.1f%% of rows pass normality", overall_normal_prop * 100))
+  if (has_valid_tests) {
+    message(sprintf("\nOverall: %.1f%% of rows pass normality", overall_normal_prop * 100))
+  }
   message(paste0("\n", rec_message, "\n"))
 
   # Return results invisibly

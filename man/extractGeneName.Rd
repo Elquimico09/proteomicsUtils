@@ -7,14 +7,16 @@
 extractGeneName(df)
 }
 \arguments{
-\item{df}{Data frame containing a 'Description' column}
+\item{df}{A data frame with a \code{Description} column or an \code{inputData}
+object with \code{Description} in \code{character_df}.}
 }
 \value{
-Data frame with added 'Gene' and 'Protein' columns
+The input with \code{Gene} and \code{Protein} columns added to the data
+frame or, for an \code{inputData} object, to \code{character_df}.
 }
 \description{
-Given a dataframe of PD Result with a 'Description' column, this function extracts the
-Gene Name and Protein Name
+Extracts gene and protein names from the \code{Description} column of
+Proteome Discoverer results.
 }
 \details{
 Extract Gene Name and Protein Name from Description column
@@ -22,5 +24,5 @@ Extract Gene Name and Protein Name from Description column
 \examples{
 df <- data.frame(Description = c("sp|P12345|PROT1_HUMAN Protein Name 1 GN=GENE1",
                                  "sp|P67890|PROT2_HUMAN Protein Name 2 GN=GENE2"))
-df_extracted <- extract_gene_protein(df)
+df_extracted <- extractGeneName(df)
 }
