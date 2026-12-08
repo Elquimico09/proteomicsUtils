@@ -4,10 +4,18 @@
 \alias{makeVolcano}
 \title{Make Volcano Plot}
 \usage{
-makeVolcano(df, fc_cutoff = 0, p_cutoff = 0.05, top_n = 0, label_col = NULL)
+makeVolcano(
+  df,
+  fc_cutoff = 0,
+  p_cutoff = 0.05,
+  top_n = 0,
+  label_col = NULL,
+  contrast = NULL
+)
 }
 \arguments{
-\item{df}{A dataframe containing 'log2fc' and 'nlog10p' columns}
+\item{df}{A data frame with \code{log2fc} and \code{nlog10p} columns, or a
+result from \code{performLIMMA()}.}
 
 \item{fc_cutoff}{Fold change cutoff (default 0)}
 
@@ -20,6 +28,10 @@ When `pvalue` is unavailable, ranking uses `nlog10p`.}
 
 \item{label_col}{Name of the column to use for point labels. Defaults to
 `Gene` if present, or row names otherwise.}
+
+\item{contrast}{For a LIMMA result, the exact name in \code{colnames(df$contrasts)}.
+Defaults to the only contrast if there is one. The plot uses the selected
+contrast's log2 fold changes and Benjamini-Hochberg adjusted p-values.}
 }
 \value{
 A ggplot2 object containing the volcano plot

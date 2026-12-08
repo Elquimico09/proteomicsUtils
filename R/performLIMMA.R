@@ -221,3 +221,26 @@ limma_pair_label <- function(contrast, group_names) {
   }
   NA_character_
 }
+
+resolve_limma_plot_contrast <- function(result, contrast) {
+  if (!is.list(result) || !is.data.frame(result$data) || !is.matrix(result$contrasts) ||
+      !is.list(result$cohort_columns)) {
+    stop("Supply a data frame or a result from performLIMMA().")
+  }
+  available <- colnames(result$contrasts)
+  if (is.null(contrast) && length(available) == 1L) {
+    contrast <- available[1L]
+  }
+  if (!is.character(contrast) || length(contrast) != 1L || !contrast %in% available) {
+    stop("`contrast` must name one fitted contrast. Available contrasts: ",
+         paste(available, collapse = ", "))
+  }
+  effects <- result$data[[paste0("log2fc_", contrast)]]
+  pvalues <- result$data[[paste0(contrast, "_pvalue")]]
+  if (is.null(effects) || is.null(pvalues)) {
+    stop("The result is missing fold changes or adjusted p-values for contrast '", contrast, "'.")
+  }
+
+  weights <- result$contrasts[, contrast]
+  list(name = contrast, log2fc = effects, pvalue = pvalues, groups = names(weights)[weights != 0])
+}

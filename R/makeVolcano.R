@@ -2,7 +2,8 @@
 #' @title Make Volcano Plot
 #' @description
 #' Creates a volcano plot from differential expression results.
-#' @param df A dataframe containing 'log2fc' and 'nlog10p' columns
+#' @param df A data frame with \code{log2fc} and \code{nlog10p} columns, or a
+#'   result from \code{performLIMMA()}.
 #' @param fc_cutoff Fold change cutoff (default 0)
 #' @param p_cutoff P-value cutoff (default 0.05)
 #' @param top_n Maximum number of points to label on each side, ranked by
@@ -11,6 +12,9 @@
 #'   When `pvalue` is unavailable, ranking uses `nlog10p`.
 #' @param label_col Name of the column to use for point labels. Defaults to
 #'   `Gene` if present, or row names otherwise.
+#' @param contrast For a LIMMA result, the exact name in \code{colnames(df$contrasts)}.
+#'   Defaults to the only contrast if there is one. The plot uses the selected
+#'   contrast's log2 fold changes and Benjamini-Hochberg adjusted p-values.
 #' @return A ggplot2 object containing the volcano plot
 #' @export
 #' @examples
@@ -20,7 +24,27 @@
 #' df$nlog10p <- -log10(df$pvalue)
 #' makeVolcano(df, fc_cutoff = 1, top_n = 5)
 makeVolcano <- function(df, fc_cutoff = 0, p_cutoff = 0.05, top_n = 0,
-                        label_col = NULL) {
+                        label_col = NULL, contrast = NULL) {
+  title <- NULL
+  y_label <- expression(-log[10]*p)
+  if (!is.data.frame(df)) {
+    selected <- resolve_limma_plot_contrast(df, contrast)
+    df <- df$data
+    rows <- is.finite(selected$log2fc) & is.finite(selected$pvalue)
+    if (!any(rows)) {
+      stop("No proteins have finite fold changes and adjusted p-values for contrast '", selected$name, "'.")
+    }
+    df <- df[rows, , drop = FALSE]
+    df$log2fc <- selected$log2fc[rows]
+    df$pvalue <- selected$pvalue[rows]
+    min_pvalue <- .Machine$double.xmin * .Machine$double.eps
+    df$nlog10p <- -log10(pmax(df$pvalue, min_pvalue))
+    title <- selected$name
+    y_label <- expression(-log[10]("adjusted p"))
+  } else if (!is.null(contrast)) {
+    stop("`contrast` requires a result from performLIMMA().")
+  }
+
   if (!("log2fc" %in% names(df))) {
     stop("Must have a columns named log2fc")
   }
@@ -65,7 +89,7 @@ makeVolcano <- function(df, fc_cutoff = 0, p_cutoff = 0.05, top_n = 0,
     ggplot2::scale_color_manual(values = c("Upregulated" = "red2",
                                  "Downregulated" = "forestgreen",
                                  "Not Significant" = "darkgrey")) +
-    labs(x = expression(log[2]*foldchange), y = expression(-log[10]*p)) +
+    labs(x = expression(log[2]*foldchange), y = y_label, title = title) +
     ggplot2::geom_hline(yintercept = -log10(p_cutoff), linetype = "dashed", color = "black",
                size = 0.75) 
   num_upregulated <- sum(df$status == "Upregulated")

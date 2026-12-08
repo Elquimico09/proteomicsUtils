@@ -13,30 +13,38 @@ makeClustermap(
   log2fc_cutoff = NULL,
   col = circlize::colorRamp2(c(-2, 0, 2), c("green", "black", "red")),
   width = NULL,
-  height = NULL
+  height = NULL,
+  contrast = NULL
 )
 }
 \arguments{
-\item{df}{Dataframe containing numeric values. Should include pvalue and log2fc columns for filtering.
-If a "Gene" column is present, it will be used for row names.}
+\item{df}{A data frame with numeric abundance columns, or a result from
+\code{performLIMMA()}. For a data frame, supply \code{pvalue} and
+\code{log2fc} columns if the corresponding filters are used.}
 
 \item{scale}{Logical, whether to scale the data (default: TRUE).}
 
 \item{show_rownames}{Logical, whether to show the row names (default: FALSE).}
 
-\item{rownames}{Vector, custom row names for the dataframe (default: NULL).}
+\item{rownames}{Optional custom row labels. Defaults to \code{Gene} when
+present. For LIMMA results, \code{Accession} and \code{protein_info} are
+also tried before falling back to row names.}
 
-\item{p_cutoff}{Numeric, p-value cutoff for filtering rows (default: 0.05).
-Set to NULL to disable p-value filtering.}
+\item{p_cutoff}{Numeric p-value cutoff. For LIMMA results, uses
+Benjamini-Hochberg adjusted p-values. Defaults to NULL (no p-value filter).}
 
-\item{log2fc_cutoff}{Numeric, absolute log2 fold change cutoff for filtering rows (default: 1).
-Set to NULL to disable log2 fold change filtering.}
+\item{log2fc_cutoff}{Minimum absolute log2 fold change. Defaults to NULL
+(no fold-change filter).}
 
 \item{col}{Color mapping for the heatmap. Default is green-black-red scale from -2 to 2.}
 
 \item{width}{Unit, the width of the heatmap (default: NULL for automatic).}
 
 \item{height}{Unit, the height of the heatmap (default: NULL for automatic).}
+
+\item{contrast}{For a LIMMA result, the exact name in \code{colnames(df$contrasts)}.
+Defaults to the only contrast if there is one. The heatmap shows samples
+from cohorts with nonzero weights in the selected contrast.}
 }
 \value{
 A ComplexHeatmap object containing the clustered heatmap.

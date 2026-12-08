@@ -170,3 +170,59 @@ testthat::test_that("limma accepts a custom grouping column and protein annotati
     "Unknown cohort"
   )
 })
+
+testthat::test_that("makeVolcano plots the fold changes and adjusted p-values of a LIMMA contrast", {
+  proteins <- data.frame(Accession = limma_rows)
+  result <- proteomicsUtils::performLIMMA(
+    limma_cohorts, contrasts = c(treatment = "treated-control", pooled = "(treated+placebo)/2-control"),
+    protein_info = proteins
+  )
+  plot <- proteomicsUtils::makeVolcano(result, contrast = "pooled", top_n = 1,
+                                       p_cutoff = 1, label_col = "Accession")
+  points <- ggplot2::layer_data(plot)
+  testthat::expect_equal(points$x, result$data$log2fc_pooled)
+  testthat::expect_equal(points$y, -log10(result$data$pooled_pvalue))
+  testthat::expect_identical(plot$labels$title, "pooled")
+  labels <- vapply(plot$layers, function(layer) inherits(layer$geom, "GeomTextRepel"), logical(1))
+  testthat::expect_true(any(labels))
+  testthat::expect_true(all(plot$layers[[which(labels)]]$data$label %in% proteins$Accession))
+  testthat::expect_error(proteomicsUtils::makeVolcano(result), "Available contrasts: treatment, pooled")
+
+  single <- proteomicsUtils::performLIMMA(limma_cohorts, contrasts = "treated-control")
+  testthat::expect_identical(proteomicsUtils::makeVolcano(single)$labels$title, "treated_vs_control")
+})
+
+testthat::test_that("makeClustermap plots only samples in cohorts used by the selected contrast", {
+  proteins <- data.frame(Accession = limma_rows, Score = 900:902)
+  result <- proteomicsUtils::performLIMMA(
+    limma_cohorts, contrasts = c(treatment = "treated-control", pooled = "(treated+placebo)/2-control"),
+    protein_info = proteins
+  )
+  p_cutoff <- sort(unique(result$data$treatment_pvalue))[2L]
+  keep <- result$data$treatment_pvalue < p_cutoff & abs(result$data$log2fc_treatment) >= 1
+  samples <- unlist(result$cohort_columns[c("control", "treated")], use.names = FALSE)
+  expected <- as.matrix(result$data[keep, samples])
+  rownames(expected) <- proteins$Accession[keep]
+
+  heatmap <- proteomicsUtils::makeClustermap(result, contrast = "treatment", scale = FALSE,
+                                             p_cutoff = p_cutoff, log2fc_cutoff = 1, show_rownames = TRUE)
+  testthat::expect_s4_class(heatmap, "Heatmap")
+  testthat::expect_identical(heatmap@matrix, expected)
+  testthat::expect_identical(heatmap@column_title, "treatment")
+
+  pooled <- proteomicsUtils::makeClustermap(result, contrast = "pooled")
+  testthat::expect_identical(colnames(pooled@matrix), unlist(result$cohort_columns, use.names = FALSE))
+  testthat::expect_true(all(is.finite(pooled@matrix)))
+  testthat::expect_error(proteomicsUtils::makeClustermap(result, contrast = "wrong"),
+                         "Available contrasts: treatment, pooled")
+})
+
+testthat::test_that("makeClustermap still accepts data frames and subsets supplied row labels", {
+  abundance <- data.frame(Gene = c("A", "B", "C"), s1 = c(1, 2, 3), s2 = c(2, 3, 1),
+                          pvalue = c(0.001, 0.2, 0.015), log2fc = c(2, 3, -1))
+  heatmap <- proteomicsUtils::makeClustermap(abundance, scale = FALSE, p_cutoff = 0.05,
+                                             rownames = c("P1", "P2", "P3"))
+  expected <- as.matrix(abundance[c(1, 3), c("s1", "s2")])
+  rownames(expected) <- c("P1", "P3")
+  testthat::expect_identical(heatmap@matrix, expected)
+})

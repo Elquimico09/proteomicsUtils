@@ -143,6 +143,8 @@ result <- performLIMMA(
 )
 result$data[c("log2fc_treated_vs_control", "treated_vs_control_pvalue")]
 makeBoxplot(result, id_col = "Accession", id = protein_ids[1])
+makeVolcano(result, contrast = "treated_vs_control", top_n = 5, label_col = "Accession")
+makeClustermap(result, contrast = "treated_vs_control", p_cutoff = 0.05, show_rownames = TRUE)
 ```
 
 `makeBoxplot()` uses the sample abundances and BH-adjusted pairwise p-values from the LIMMA result. Choose an ID column from `protein_info` and a value that identifies one protein. Raw p-values are available in `result$data` in columns such as `treated_vs_control_raw_pvalue`.
