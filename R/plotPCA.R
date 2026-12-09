@@ -1,29 +1,36 @@
 #' Plot Principal Component Analysis (PCA) Results
 #'
-#' Creates a 2D scatter plot of PCA results showing PC1 vs PC2. Takes the output from
-#' performPCA() and generates a publication-ready plot with variance explained in axis labels.
-#' Points are colored by sample groups and styled with the ggprism theme.
+#' Plots PC1 against PC2, with points colored by sample group and axis labels
+#' showing the variance explained. Fits PCA when given abundance data directly.
 #'
-#' @param pca_list A list containing PCA results from performPCA(). Expected structure:
-#'   - [[1]]: dataframe with PC1, PC2, and Sample columns
-#'   - [[2]]: x-axis label (PC1 with variance explained)
-#'   - [[3]]: y-axis label (PC2 with variance explained)
+#' @param pca_list An \code{inputData} object, an abundance data frame or matrix,
+#'   or a result from \code{performPCA()}.
 #' @param title Character, the title of the plot (default: "Principal Component Analysis").
+#' @inheritParams performPCA
+#' @details The \code{sample}, \code{scale}, \code{center}, and \code{group_col}
+#'   arguments are used when fitting PCA from data.
 #'
 #' @return A ggplot2 object containing the PCA scatter plot.
 #'
 #' @export
 #'
 #' @examples
-#' # Perform PCA and plot
-#' sample_names <- c("Control_1", "Control_2", "Treatment_1", "Treatment_2")
-#' pca_results <- performPCA(protein_data, sample = sample_names)
-#' plotPCA(pca_results)
+#' abundance <- data.frame(s1 = c(4, 8, 1), s2 = c(5, 7, 3),
+#'                         s3 = c(9, 6, 4), s4 = c(8, 4, 5))
+#' groups <- rep(c("Control", "Treated"), each = 2)
+#' plotPCA(abundance, sample = groups)
 #'
-#' # Plot with custom title
-#' plotPCA(pca_results, title = "PCA of Protein Expression")
-plotPCA <- function(pca_list,
-                    title = "Principal Component Analysis") {
+#' result <- performPCA(abundance, sample = groups)
+#' plotPCA(result, title = "PCA of Protein Expression")
+plotPCA <- function(pca_list, title = "Principal Component Analysis",
+                    sample = NULL, scale = TRUE, center = TRUE, group_col = NULL) {
+  if (inherits(pca_list, "inputData") || is.data.frame(pca_list) || is.matrix(pca_list)) {
+    pca_list <- performPCA(pca_list, sample = sample, scale = scale, center = center,
+                           group_col = group_col)
+  }
+  if (!is.list(pca_list) || length(pca_list) < 3L || !is.data.frame(pca_list[[1L]])) {
+    stop("Supply abundance data or a result from performPCA().")
+  }
   pca_df <- pca_list[[1]]
   if (!all(c("PC1", "PC2") %in% names(pca_df))) {
     stop("plotPCA() requires at least two principal components.")
@@ -36,7 +43,8 @@ plot_ordination_scores <- function(scores, components, axis_labels, title) {
                               fill = Sample, colour = Sample)) +
     ggplot2::geom_point(shape = 21, color = "black", size = 4) +
     ggprism::theme_prism(base_size = 14) +
-    ggplot2::guides(y = guide_axis(minor.ticks = TRUE), x = guide_axis(minor.ticks = TRUE)) +
+    ggplot2::guides(y = ggplot2::guide_axis(minor.ticks = TRUE),
+                    x = ggplot2::guide_axis(minor.ticks = TRUE)) +
     theme(legend.position = "bottom",
           legend.title = ggplot2::element_blank(),
           legend.text = element_text(size = 14, face = "bold"),

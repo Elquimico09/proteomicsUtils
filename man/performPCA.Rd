@@ -29,6 +29,8 @@ A list containing three elements:
     Sample IDs are the row names.
   - [[2]]: character string for x-axis label (PC1 with variance explained)
   - [[3]]: character string for y-axis label (PC2 with variance explained)
+  The list also carries feature loadings, feature-score correlations,
+  and retained annotations for \code{plotLoading()}.
 }
 \description{
 Performs PCA on sample abundances, with proteins or other features as rows

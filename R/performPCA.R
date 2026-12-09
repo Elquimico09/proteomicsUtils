@@ -21,6 +21,8 @@
 #'     Sample IDs are the row names.
 #'   - [[2]]: character string for x-axis label (PC1 with variance explained)
 #'   - [[3]]: character string for y-axis label (PC2 with variance explained)
+#'   The list also carries feature loadings, feature-score correlations,
+#'   and retained annotations for \code{plotLoading()}.
 #'
 #' @export
 #'
@@ -60,13 +62,31 @@ performPCA <- function(df, sample = NULL, scale = TRUE, center = TRUE, group_col
     stop("PCA requires at least one feature with nonzero variance.")
   }
 
-  pca <- stats::prcomp(t(values[variable, , drop = FALSE]), scale. = scale, center = center)
+  features <- t(values[variable, , drop = FALSE])
+  pca <- stats::prcomp(features, scale. = scale, center = center)
   pca_result_df <- as.data.frame(pca$x)
   pca_result_df$Sample <- sample
   variance_explained <- pca$sdev^2 / sum(pca$sdev^2)
   xlabel <- paste0("Principal Component 1", " (", round(variance_explained[1] * 100, 2), "%)")
   ylabel <- paste0("Principal Component 2", " (", round(variance_explained[2] * 100, 2), "%)")
-  list(pca_result_df, xlabel, ylabel)
+  feature_info <- if (inherits(df, "inputData")) df$character_df else if (is.data.frame(df)) {
+    df[setdiff(names(df), names(abundance))]
+  }
+  if (!is.null(feature_info) && ncol(feature_info) > 0L) {
+    feature_info <- feature_info[variable, , drop = FALSE]
+  } else {
+    feature_info <- NULL
+  }
+  score_sd <- matrixStats::colSds(pca$x)
+  usable <- score_sd > max(score_sd) * sqrt(.Machine$double.eps)
+  correlations <- pca$rotation
+  correlations[] <- NA_real_
+  if (any(usable)) {
+    correlations[, usable] <- stats::cor(features, pca$x[, usable, drop = FALSE])
+  }
+  structure(list(pca_result_df, xlabel, ylabel), loadings = pca$rotation,
+            feature_correlations = correlations, variance_explained = variance_explained,
+            feature_rows = which(variable), feature_info = feature_info)
 }
 
 ordination_abundances <- function(df) {

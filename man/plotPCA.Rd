@@ -4,30 +4,50 @@
 \alias{plotPCA}
 \title{Plot Principal Component Analysis (PCA) Results}
 \usage{
-plotPCA(pca_list, title = "Principal Component Analysis")
+plotPCA(
+  pca_list,
+  title = "Principal Component Analysis",
+  sample = NULL,
+  scale = TRUE,
+  center = TRUE,
+  group_col = NULL
+)
 }
 \arguments{
-\item{pca_list}{A list containing PCA results from performPCA(). Expected structure:
-- [[1]]: dataframe with PC1, PC2, and Sample columns
-- [[2]]: x-axis label (PC1 with variance explained)
-- [[3]]: y-axis label (PC2 with variance explained)}
+\item{pca_list}{An \code{inputData} object, an abundance data frame or matrix,
+or a result from \code{performPCA()}.}
 
 \item{title}{Character, the title of the plot (default: "Principal Component Analysis").}
+
+\item{sample}{Optional vector of sample labels, with one label per abundance
+column. If omitted, uses group labels from \code{inputData} when available,
+or abundance column names.}
+
+\item{scale}{Logical, whether to scale the data to unit variance (default: TRUE).}
+
+\item{center}{Logical, whether to center the data to zero mean (default: TRUE).}
+
+\item{group_col}{For \code{inputData}, the column in \code{sample_mapping}
+to use for group labels when \code{sample} is omitted. Defaults to
+\code{Group}, then \code{Condition}, if present.}
 }
 \value{
 A ggplot2 object containing the PCA scatter plot.
 }
 \description{
-Creates a 2D scatter plot of PCA results showing PC1 vs PC2. Takes the output from
-performPCA() and generates a publication-ready plot with variance explained in axis labels.
-Points are colored by sample groups and styled with the ggprism theme.
+Plots PC1 against PC2, with points colored by sample group and axis labels
+showing the variance explained. Fits PCA when given abundance data directly.
+}
+\details{
+The \code{sample}, \code{scale}, \code{center}, and \code{group_col}
+  arguments are used when fitting PCA from data.
 }
 \examples{
-# Perform PCA and plot
-sample_names <- c("Control_1", "Control_2", "Treatment_1", "Treatment_2")
-pca_results <- performPCA(protein_data, sample = sample_names)
-plotPCA(pca_results)
+abundance <- data.frame(s1 = c(4, 8, 1), s2 = c(5, 7, 3),
+                        s3 = c(9, 6, 4), s4 = c(8, 4, 5))
+groups <- rep(c("Control", "Treated"), each = 2)
+plotPCA(abundance, sample = groups)
 
-# Plot with custom title
-plotPCA(pca_results, title = "PCA of Protein Expression")
+result <- performPCA(abundance, sample = groups)
+plotPCA(result, title = "PCA of Protein Expression")
 }
