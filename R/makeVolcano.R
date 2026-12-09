@@ -39,7 +39,7 @@ makeVolcano <- function(df, fc_cutoff = 0, p_cutoff = 0.05, top_n = 0,
     df$pvalue <- selected$pvalue[rows]
     min_pvalue <- .Machine$double.xmin * .Machine$double.eps
     df$nlog10p <- -log10(pmax(df$pvalue, min_pvalue))
-    title <- selected$name
+    title <- str_replace(selected$name, "_", " ")
     y_label <- expression(-log[10]("adjusted p"))
   } else if (!is.null(contrast)) {
     stop("`contrast` requires a result from performLIMMA().")

@@ -14,7 +14,9 @@ makeClustermap(
   col = circlize::colorRamp2(c(-2, 0, 2), c("green", "black", "red")),
   width = NULL,
   height = NULL,
-  contrast = NULL
+  contrast = NULL,
+  sample_groups = NULL,
+  group_colors = NULL
 )
 }
 \arguments{
@@ -45,6 +47,12 @@ Benjamini-Hochberg adjusted p-values. Defaults to NULL (no p-value filter).}
 \item{contrast}{For a LIMMA result, the exact name in \code{colnames(df$contrasts)}.
 Defaults to the only contrast if there is one. The heatmap shows samples
 from cohorts with nonzero weights in the selected contrast.}
+
+\item{sample_groups}{Optional sample group labels for the top color strip.
+Supply one label per displayed column, or a vector named by sample ID.
+LIMMA results use their fitted cohort labels by default.}
+
+\item{group_colors}{Optional named vector of colors keyed by group label.}
 }
 \value{
 A ComplexHeatmap object containing the clustered heatmap.
@@ -53,6 +61,7 @@ A ComplexHeatmap object containing the clustered heatmap.
 Given a numeric dataframe, creates a clustered heatmap with optional filtering
 by p-value and log2 fold change. Automatically filters the data and generates
 a ComplexHeatmap object with hierarchical clustering.
+Sample names are hidden and the abundance color bar is vertical.
 }
 \examples{
 # Basic heatmap

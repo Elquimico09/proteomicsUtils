@@ -72,3 +72,19 @@ testthat::test_that("dotplots spread tied observations only when jitter is enabl
   testthat::expect_length(unique(jittered_dots$x), 2L)
   testthat::expect_length(plot$layers, 1L)
 })
+
+testthat::test_that("dotplots include both axis limits as ticks with either bracket placement", {
+  cohorts <- c("A", "B")
+  abundance <- data.frame(Treatment = cohorts, Abundance = c(-0.27, -0.13))
+  pvalues <- data.frame(Gene = "ACTB", A_vs_B_pvalue = 0.004)
+  for (outside in c(TRUE, FALSE)) {
+    dot <- proteomicsUtils::makeDotplot(abundance, pvalues, cohorts, "ACTB",
+                                      brackets_outside = outside)
+    box <- proteomicsUtils::makeBoxplot(abundance, pvalues, cohorts, "ACTB",
+                                      brackets_outside = outside)
+    panel <- ggplot2::ggplot_build(dot)$layout$panel_params[[1L]]
+    breaks <- panel$y$get_breaks()
+    testthat::expect_equal(breaks, box$scales$get_scales("y")$breaks)
+    testthat::expect_equal(range(breaks), panel$y.range)
+  }
+})

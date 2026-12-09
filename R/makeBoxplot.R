@@ -182,8 +182,8 @@ make_abundance_plot <- function(df, pvalue_df, cohort_labels, gene, tip_length,
   }
 
   y_breaks <- ggplot2::waiver()
-  if (type == "box") {
-    y_breaks <- boxplot_axis_breaks(ymin, ymax)
+  if (type %in% c("box", "dot")) {
+    y_breaks <- abundance_plot_axis_breaks(ymin, ymax)
     ymin <- y_breaks[1L]
     ymax <- y_breaks[length(y_breaks)]
   }
@@ -241,7 +241,7 @@ make_abundance_plot <- function(df, pvalue_df, cohort_labels, gene, tip_length,
   return(p)
 }
 
-boxplot_axis_breaks <- function(ymin, ymax) {
+abundance_plot_axis_breaks <- function(ymin, ymax) {
   # Use whole units for broad ranges and decimal units for narrow ranges.
   unit <- 10^min(0, floor(log10((ymax - ymin) / 3)))
   lower <- floor(ymin / unit)

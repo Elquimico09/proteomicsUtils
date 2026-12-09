@@ -2,7 +2,8 @@
 #'
 #' Plots one dot per sample at its observed abundance. Adds significance brackets
 #' for supplied pairwise p-values below 0.05. LIMMA and ANOVA result objects
-#' supply BH-adjusted p-values.
+#' supply BH-adjusted p-values. The y-axis has three, four, or five equal
+#' intervals, with ticks at both limits and no scale expansion.
 #'
 #' @inheritParams makeBoxplot
 #' @param jitter Logical. Set to `TRUE` to spread dots horizontally within each

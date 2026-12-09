@@ -3,6 +3,7 @@
 #' Given a numeric dataframe, creates a clustered heatmap with optional filtering
 #' by p-value and log2 fold change. Automatically filters the data and generates
 #' a ComplexHeatmap object with hierarchical clustering.
+#' Sample names are hidden and the abundance color bar is vertical.
 #'
 #' @param df A data frame with numeric abundance columns, or a result from
 #'   \code{performLIMMA()}. For a data frame, supply \code{pvalue} and
@@ -22,6 +23,10 @@
 #' @param contrast For a LIMMA result, the exact name in \code{colnames(df$contrasts)}.
 #'   Defaults to the only contrast if there is one. The heatmap shows samples
 #'   from cohorts with nonzero weights in the selected contrast.
+#' @param sample_groups Optional sample group labels for the top color strip.
+#'   Supply one label per displayed column, or a vector named by sample ID.
+#'   LIMMA results use their fitted cohort labels by default.
+#' @param group_colors Optional named vector of colors keyed by group label.
 #'
 #' @return A ComplexHeatmap object containing the clustered heatmap.
 #'
@@ -36,8 +41,10 @@
 makeClustermap <- function(df, scale = TRUE, show_rownames = FALSE, rownames = NULL,
                            p_cutoff = NULL, log2fc_cutoff = NULL,
                            col = circlize::colorRamp2(c(-2, 0, 2), c("green", "black", "red")),
-                           width = NULL, height = NULL, contrast = NULL) {
+                           width = NULL, height = NULL, contrast = NULL,
+                           sample_groups = NULL, group_colors = NULL) {
   title <- ""
+  cohort_groups <- NULL
   if (is.data.frame(df)) {
     if (!is.null(contrast)) {
       stop("`contrast` requires a result from performLIMMA().")
@@ -56,7 +63,12 @@ makeClustermap <- function(df, scale = TRUE, show_rownames = FALSE, rownames = N
     label_cols <- intersect("Gene", names(df))
   } else {
     selected <- resolve_limma_plot_contrast(df, contrast)
-    samples <- unlist(df$cohort_columns[selected$groups], use.names = FALSE)
+    cohorts <- df$cohort_columns[selected$groups]
+    samples <- unlist(cohorts, use.names = FALSE)
+    if (is.null(sample_groups)) {
+      sample_groups <- rep(names(cohorts), lengths(cohorts))
+      cohort_groups <- names(df$cohort_columns)
+    }
     all_samples <- unlist(df$cohort_columns, use.names = FALSE)
     df <- df$data
     pvalues <- selected$pvalue
@@ -76,6 +88,7 @@ makeClustermap <- function(df, scale = TRUE, show_rownames = FALSE, rownames = N
   if (!length(samples)) {
     stop("No sample abundance columns are available for the heatmap.")
   }
+  annotation <- clustermap_group_annotation(samples, sample_groups, group_colors, cohort_groups)
 
   labels <- rownames
   if (is.null(labels)) {
@@ -95,21 +108,54 @@ makeClustermap <- function(df, scale = TRUE, show_rownames = FALSE, rownames = N
   }
 
   if (show_rownames) {
-    column_style <- grid::gpar(fontsize = 10, fontface = "bold")
     border_style <- grid::gpar(col = "black")
     legend_style <- list(border = TRUE, font_size = 8)
   } else {
-    column_style <- grid::gpar(fontsize = 12)
     border_style <- grid::gpar(col = "black", lwd = 2)
     legend_style <- list(labels_gp = grid::gpar(fontsize = 12, fontface = "bold"))
   }
   legend <- c(list(title = if (scale) "Z-Score" else "Abundance", at = c(-2, 0, 2),
-                   labels = c("-2", "0", "2"), direction = "horizontal", legend_width = width),
+                   labels = c("-2", "0", "2"), direction = "vertical"),
               legend_style)
   ComplexHeatmap::Heatmap(abundance, cluster_columns = FALSE, col = col,
                           column_title = title, show_row_names = show_rownames,
-                          column_names_gp = column_style,
+                          show_column_names = FALSE, top_annotation = annotation,
                           row_names_gp = grid::gpar(fontsize = 10, fontface = "bold"),
                           width = width, height = height, border_gp = border_style,
                           heatmap_legend_param = legend)
+}
+
+clustermap_group_annotation <- function(samples, sample_groups, group_colors, cohort_groups) {
+  if (is.null(sample_groups)) {
+    if (!is.null(group_colors)) {
+      stop("`group_colors` requires sample group labels.")
+    }
+    return(NULL)
+  }
+  if (!is.atomic(sample_groups) || !is.null(dim(sample_groups))) {
+    stop("`sample_groups` must be a vector of group labels.")
+  }
+  if (!is.null(names(sample_groups))) {
+    if (anyDuplicated(names(sample_groups))) {
+      stop("`sample_groups` must have unique sample names.")
+    }
+    sample_groups <- sample_groups[samples]
+  }
+  groups <- as.character(sample_groups)
+  if (length(groups) != length(samples) || anyNA(groups) || any(!nzchar(trimws(groups)))) {
+    stop("`sample_groups` must provide one nonblank group label for each displayed sample.")
+  }
+
+  levels <- unique(groups)
+  if (is.null(group_colors)) {
+    palette_groups <- if (is.null(cohort_groups)) levels else cohort_groups
+    group_colors <- stats::setNames(grDevices::hcl.colors(length(palette_groups), "Dark 3"),
+                                   palette_groups)
+  } else if (!is.character(group_colors) || anyDuplicated(names(group_colors)) ||
+             !all(levels %in% names(group_colors)) || anyNA(group_colors[levels])) {
+    stop("`group_colors` must provide a named color for every displayed group.")
+  }
+  ComplexHeatmap::HeatmapAnnotation(Group = factor(groups, levels = levels),
+                                    col = list(Group = group_colors[levels]),
+                                    show_annotation_name = FALSE)
 }

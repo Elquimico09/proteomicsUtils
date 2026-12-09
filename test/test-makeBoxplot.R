@@ -75,7 +75,7 @@ testthat::test_that("boxplot axes use equal intervals and include both panel lim
 })
 
 testthat::test_that("boxplot axes choose the smallest divisible span that contains the range", {
-  testthat::expect_equal(proteomicsUtils:::boxplot_axis_breaks(1, 10), c(1, 4, 7, 10))
-  testthat::expect_equal(proteomicsUtils:::boxplot_axis_breaks(1, 8), c(1, 3, 5, 7, 9))
-  testthat::expect_equal(proteomicsUtils:::boxplot_axis_breaks(-2, 3), -2:3)
+  testthat::expect_equal(proteomicsUtils:::abundance_plot_axis_breaks(1, 10), c(1, 4, 7, 10))
+  testthat::expect_equal(proteomicsUtils:::abundance_plot_axis_breaks(1, 8), c(1, 3, 5, 7, 9))
+  testthat::expect_equal(proteomicsUtils:::abundance_plot_axis_breaks(-2, 3), -2:3)
 })

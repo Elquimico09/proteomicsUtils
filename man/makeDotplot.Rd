@@ -61,7 +61,8 @@ A ggplot2 object containing the dotplot.
 \description{
 Plots one dot per sample at its observed abundance. Adds significance brackets
 for supplied pairwise p-values below 0.05. LIMMA and ANOVA result objects
-supply BH-adjusted p-values.
+supply BH-adjusted p-values. The y-axis has three, four, or five equal
+intervals, with ticks at both limits and no scale expansion.
 }
 \examples{
 abundance <- data.frame(Treatment = rep(c("control", "treated"), each = 3),

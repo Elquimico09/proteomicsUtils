@@ -209,10 +209,17 @@ testthat::test_that("makeClustermap plots only samples in cohorts used by the se
   testthat::expect_s4_class(heatmap, "Heatmap")
   testthat::expect_identical(heatmap@matrix, expected)
   testthat::expect_identical(heatmap@column_title, "treatment")
+  testthat::expect_false(heatmap@column_names_param$show)
+  testthat::expect_identical(heatmap@matrix_legend_param$direction, "vertical")
+  treatment_annotation <- heatmap@top_annotation@anno_list$Group
+  testthat::expect_identical(treatment_annotation@color_mapping@levels, c("control", "treated"))
 
   pooled <- proteomicsUtils::makeClustermap(result, contrast = "pooled")
   testthat::expect_identical(colnames(pooled@matrix), unlist(result$cohort_columns, use.names = FALSE))
   testthat::expect_true(all(is.finite(pooled@matrix)))
+  pooled_annotation <- pooled@top_annotation@anno_list$Group
+  testthat::expect_identical(pooled_annotation@color_mapping@colors[c("control", "treated")],
+                             treatment_annotation@color_mapping@colors)
   testthat::expect_error(proteomicsUtils::makeClustermap(result, contrast = "wrong"),
                          "Available contrasts: treatment, pooled")
 })
@@ -221,8 +228,13 @@ testthat::test_that("makeClustermap still accepts data frames and subsets suppli
   abundance <- data.frame(Gene = c("A", "B", "C"), s1 = c(1, 2, 3), s2 = c(2, 3, 1),
                           pvalue = c(0.001, 0.2, 0.015), log2fc = c(2, 3, -1))
   heatmap <- proteomicsUtils::makeClustermap(abundance, scale = FALSE, p_cutoff = 0.05,
-                                             rownames = c("P1", "P2", "P3"))
+                                             rownames = c("P1", "P2", "P3"),
+                                             sample_groups = c(s2 = "treated", s1 = "control"),
+                                             group_colors = c(control = "blue", treated = "red"))
   expected <- as.matrix(abundance[c(1, 3), c("s1", "s2")])
   rownames(expected) <- c("P1", "P3")
   testthat::expect_identical(heatmap@matrix, expected)
+  annotation <- heatmap@top_annotation@anno_list$Group
+  testthat::expect_identical(as.character(annotation@fun@var_env$value), c("control", "treated"))
+  testthat::expect_identical(unname(annotation@color_mapping@colors), c("#0000FFFF", "#FF0000FF"))
 })
