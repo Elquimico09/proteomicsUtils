@@ -153,11 +153,11 @@ make_abundance_plot <- function(df, pvalue_df, cohort_labels, gene, tip_length,
     position <- if (jitter) ggbeeswarm::position_quasirandom(width = 0.15) else "identity"
     p <- p + ggplot2::geom_point(
       ggplot2::aes(fill = Treatment), data = observations, shape = 21, color = "black",
-      size = 1.5, position = position, alpha = 0.75
+      size = 2, position = position, alpha = 0.75
     )
   } else {
     p <- p + ggplot2::geom_jitter(
-      ggplot2::aes(fill = Treatment), shape = 21, color = "black", size = 1.5,
+      ggplot2::aes(fill = Treatment), shape = 21, color = "black", size = 2,
       width = 0.15, height = if (brackets_outside) 0 else NULL,
       alpha = if (type == "bar") 0.7 else 0.75
     )
@@ -188,7 +188,7 @@ make_abundance_plot <- function(df, pvalue_df, cohort_labels, gene, tip_length,
   draw_outside <- brackets_outside && !is.null(pvalue_ann)
 
   p <- p +
-    ggprism::theme_prism(base_size = 8) +
+    ggprism::theme_prism(base_size = 12) +
     ggplot2::labs(title = gene, x = NULL, y = "Log2Abundance") +
     ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1, vjust = 1)) +
     ggplot2::coord_cartesian(ylim = c(ymin, ymax), clip = if (draw_outside) "off" else "on") +
