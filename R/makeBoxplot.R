@@ -4,7 +4,8 @@
 #' Creates a boxplot for a gene or protein and adds significance brackets for
 #' pairwise p-values below 0.05. With a `performLIMMA()` or `performANOVA()`
 #' result, the plot uses the original cohort order and BH-adjusted pairwise
-#' p-values.
+#' p-values. The y-axis has three, four, or five equal intervals, with ticks at
+#' both limits and no scale expansion.
 #' @param df A `performLIMMA()` or `performANOVA()` result, or a long-format
 #'   data frame with at least `Treatment` and `Abundance` columns. If it has a
 #'   `Gene` column, rows are filtered by `gene`.
@@ -163,36 +164,43 @@ make_abundance_plot <- function(df, pvalue_df, cohort_labels, gene, tip_length,
     )
   }
 
-  if (brackets_outside) {
-    panel_range <- ymax - ymin
-    y_step <- 0.08 * panel_range
-    y_base <- ymax + 0.03 * panel_range
-  } else {
+  pvalue_ann <- abundance_plot_comparisons(pvalue_df, gene, cohort_labels,
+                                          cohort_tops, tip_length)
+  if (!is.null(pvalue_ann) && is.null(tip_length)) {
+    span <- match(pvalue_ann$group2, cohort_labels) - match(pvalue_ann$group1, cohort_labels)
+    pvalue_ann <- pvalue_ann[order(span), , drop = FALSE]
+  }
+
+  if (!brackets_outside) {
     y_step <- max(0.08 * y_range, 0.25)
     y_base <- max_y + 0.08 * y_range
     ymax <- max_y + y_step
-  }
-
-  pvalue_ann <- abundance_plot_comparisons(pvalue_df, gene, cohort_labels,
-                                          cohort_tops, tip_length)
-  if (!is.null(pvalue_ann)) {
-    if (is.null(tip_length)) {
-      span <- match(pvalue_ann$group2, cohort_labels) - match(pvalue_ann$group1, cohort_labels)
-      pvalue_ann <- pvalue_ann[order(span), , drop = FALSE]
-    }
-    pvalue_ann$y.position <- y_base + (seq_len(nrow(pvalue_ann)) - 1) * y_step
-    if (!brackets_outside) {
+    if (!is.null(pvalue_ann)) {
+      pvalue_ann$y.position <- y_base + (seq_len(nrow(pvalue_ann)) - 1) * y_step
       ymax <- max(pvalue_ann$y.position) + y_step
     }
   }
+
+  y_breaks <- ggplot2::waiver()
+  if (type == "box") {
+    y_breaks <- boxplot_axis_breaks(ymin, ymax)
+    ymin <- y_breaks[1L]
+    ymax <- y_breaks[length(y_breaks)]
+  }
   draw_outside <- brackets_outside && !is.null(pvalue_ann)
+  if (draw_outside) {
+    panel_range <- ymax - ymin
+    y_step <- 0.08 * panel_range
+    y_base <- ymax + 0.03 * panel_range
+    pvalue_ann$y.position <- y_base + (seq_len(nrow(pvalue_ann)) - 1) * y_step
+  }
 
   p <- p +
     ggprism::theme_prism(base_size = 12) +
     ggplot2::labs(title = gene, x = NULL, y = "Log2Abundance") +
     ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1, vjust = 1)) +
     ggplot2::coord_cartesian(ylim = c(ymin, ymax), clip = if (draw_outside) "off" else "on") +
-    ggplot2::scale_y_continuous(expand = c(0, 0)) +
+    ggplot2::scale_y_continuous(breaks = y_breaks, expand = c(0, 0)) +
     ggplot2::theme(legend.position = "none")
 
   if (draw_outside) {
@@ -231,6 +239,18 @@ make_abundance_plot <- function(df, pvalue_df, cohort_labels, gene, tip_length,
   }
 
   return(p)
+}
+
+boxplot_axis_breaks <- function(ymin, ymax) {
+  # Use whole units for broad ranges and decimal units for narrow ranges.
+  unit <- 10^min(0, floor(log10((ymax - ymin) / 3)))
+  lower <- floor(ymin / unit)
+  span <- ceiling(ymax / unit) - lower
+  divisions <- 3:5
+  steps <- ceiling(span / divisions)
+  spans <- divisions * steps
+  closest <- which.min(spans)
+  (lower + seq.int(0L, divisions[closest]) * steps[closest]) * unit
 }
 
 abundance_plot_comparisons <- function(pvalue_df, gene, cohort_labels, cohort_tops, tip_length) {

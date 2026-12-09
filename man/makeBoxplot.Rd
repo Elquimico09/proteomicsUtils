@@ -58,7 +58,8 @@ A ggplot2 object containing the boxplot.
 Creates a boxplot for a gene or protein and adds significance brackets for
 pairwise p-values below 0.05. With a `performLIMMA()` or `performANOVA()`
 result, the plot uses the original cohort order and BH-adjusted pairwise
-p-values.
+p-values. The y-axis has three, four, or five equal intervals, with ticks at
+both limits and no scale expansion.
 }
 \details{
 Create Boxplot with Significant Pairwise Comparisons

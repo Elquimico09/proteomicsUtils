@@ -55,4 +55,27 @@ testthat::test_that("outside brackets leave the abundance axis limits unchanged"
   testthat::expect_identical(outside$coordinates$clip, "off")
   testthat::expect_true(max(ggplot2::layer_data(outside, i = 3L)$y) > outside$coordinates$limits$y[2L])
   testthat::expect_true(max(ggplot2::layer_data(inside, i = 3L)$y) < inside$coordinates$limits$y[2L])
+  inside_panel <- ggplot2::ggplot_build(inside)$layout$panel_params[[1L]]
+  testthat::expect_equal(range(inside_panel$y$get_breaks()), inside_panel$y.range)
+})
+
+testthat::test_that("boxplot axes use equal intervals and include both panel limits", {
+  cohorts <- c("A", "B")
+  ranges <- list(c(1, 6), c(-0.27, -0.13), c(22.5, 22.5))
+  for (limits in ranges) {
+    abundance <- data.frame(Treatment = cohorts, Abundance = limits)
+    plot <- proteomicsUtils::makeBoxplot(abundance, cohort_labels = cohorts)
+    panel <- ggplot2::ggplot_build(plot)$layout$panel_params[[1L]]
+    breaks <- panel$y$get_breaks()
+    testthat::expect_true(length(breaks) %in% 4:6)
+    testthat::expect_equal(range(breaks), panel$y.range)
+    testthat::expect_equal(diff(breaks), rep(diff(breaks)[1L], length(breaks) - 1L))
+    testthat::expect_true(min(breaks) <= limits[1L] && max(breaks) >= limits[2L])
+  }
+})
+
+testthat::test_that("boxplot axes choose the smallest divisible span that contains the range", {
+  testthat::expect_equal(proteomicsUtils:::boxplot_axis_breaks(1, 10), c(1, 4, 7, 10))
+  testthat::expect_equal(proteomicsUtils:::boxplot_axis_breaks(1, 8), c(1, 3, 5, 7, 9))
+  testthat::expect_equal(proteomicsUtils:::boxplot_axis_breaks(-2, 3), -2:3)
 })
